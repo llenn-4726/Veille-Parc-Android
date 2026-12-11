@@ -49,13 +49,13 @@ class ReportService : Service() {
             val settings = store.load()
             if (!store.sendEnabled || !settings.canSend) { stopSelf(); return }
             val result = runCatching {
-                Api.sendReport(settings, Api.reportJson(PhoneMetrics.deviceId(this, store), PhoneMetrics.collect(this)))
+                Api.sendReport(settings, Api.reportJson(PhoneMetrics.deviceId(this, store), PhoneMetrics.collect(this), BuildConfig.VERSION_NAME))
             }
             store.recordSend(result)
             val ok = result.isSuccess
             if (ok != lastOk) {
                 lastOk = ok
-                val text = if (ok) getString(R.string.service_ok, settings.displayAddress) else getString(R.string.service_error, settings.displayAddress)
+                val text = if (ok) getString(R.string.service_ok, settings.reportAddress) else getString(R.string.service_error, settings.reportAddress)
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
             }
             delay(INTERVAL_MS)

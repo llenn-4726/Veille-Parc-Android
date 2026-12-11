@@ -4,7 +4,7 @@
 
 Application Android pour [Veille-Parc](https://github.com/llenn-4726/Veille-Parc-Linux-Win), la console de supervision du parc informatique de l'établissement. Elle fait deux choses :
 
-- **Parc :** affiche les ordinateurs, leur état (en ligne / déconnecté), processeur, RAM et disque, et les alertes en cours, depuis la console admin. Lecture seule : le téléphone ne peut rien modifier dans la console. La vue se met à jour toutes les 10 secondes tant qu'elle est ouverte.
+- **Parc :** affiche les ordinateurs, leur état (en ligne / déconnecté), emplacement, maintenance, processeur, RAM et disque, et les alertes en cours, depuis la console admin. Lecture seule : le téléphone ne peut rien modifier dans la console. La vue se met à jour toutes les 10 secondes tant qu'elle est ouverte.
 - **Ce téléphone :** envoie à la console la batterie, la RAM, le stockage et l'adresse Wi-Fi du téléphone toutes les 5 secondes, comme les clients Linux et Windows. Le téléphone apparaît alors dans la console avec l'étiquette **TÉLÉPHONE**. Android ne permet pas aux applis de lire l'utilisation du processeur : elle n'est donc pas envoyée.
 
 L'interface est en anglais, ou en français quand le téléphone est en français. Android 8.0 ou plus récent.
@@ -18,18 +18,19 @@ L'interface est en anglais, ou en français quand le téléphone est en françai
 
 La console admin doit être une version avec l'accès téléphone (voir le dépôt principal).
 
-1. Sur l'ordinateur admin, ouvre Veille-Parc et connecte-toi. Va dans **Associer un client** et clique sur **Activer l'accès téléphone**. La carte **Application téléphone** affiche l'adresse (`IP:38741`) et le **code d'accès téléphone**.
-2. Dans l'appli, ouvre **Réglages** : saisis l'adresse et le code d'accès téléphone, puis appuie sur **Tester la connexion** et **Enregistrer**.
+1. Sur l'ordinateur admin, ouvre Veille-Parc et connecte-toi. Va dans **Associer un client** et clique sur **Activer l'accès téléphone**. La carte **Application téléphone** affiche les adresses (`IP:38741`, et `https://IP:38742` avec la console 0.3.0 et suivantes), l'empreinte du certificat et le **code d'accès téléphone**.
+2. Dans l'appli, ouvre **Réglages** : saisis l'adresse HTTPS (ou l'adresse locale avec une console plus ancienne) et le code d'accès téléphone, puis appuie sur **Tester la connexion**. Avec une adresse HTTPS, l'appli affiche l'empreinte du certificat de la console : vérifie qu'elle correspond à celle de la console, puis appuie sur **Les empreintes correspondent : faire confiance**. Appuie sur **Enregistrer**.
 3. Pour envoyer aussi les mesures du téléphone, saisis le **code d'association** (Associer un client, étape 2) dans Réglages, puis active **Envoyer les mesures de ce téléphone** dans **Ce téléphone**. Android affiche une notification discrète permanente pendant l'envoi ; l'envoi reprend après un redémarrage.
 
-Le téléphone doit être sur le même réseau local (Wi-Fi) que l'ordinateur admin, et le port TCP 38741 doit être autorisé dans le pare-feu de l'ordinateur admin.
+Le téléphone doit être sur le même réseau local (Wi-Fi) que l'ordinateur admin, ou sur un VPN comme WireGuard ou Tailscale, et les ports TCP 38741 et 38742 doivent être autorisés dans le pare-feu de l'ordinateur admin. Depuis d'autres réseaux, la console ne répond que si **Autoriser les téléphones hors du réseau local** est activé, et uniquement en HTTPS (voir [Accès distant](https://github.com/llenn-4726/Veille-Parc-Linux-Win/blob/main/docs/remote-access.fr.md)).
 
-En cas de problème, l'appli explique quoi et comment corriger : accès téléphone désactivé, code refusé, console injoignable ou qui ne répond pas, console trop ancienne.
+En cas de problème, l'appli explique quoi et comment corriger : accès téléphone désactivé, réseau local uniquement, HTTPS obligatoire, certificat changé, code refusé, console injoignable ou qui ne répond pas, console trop ancienne.
 
 ## Sécurité
 
 - Les deux codes sont distincts. Le code d'accès téléphone ouvre la vue du parc en lecture seule ; le code d'association permet seulement d'envoyer des rapports. Dans la console, l'accès téléphone est désactivé par défaut, peut être coupé à tout moment, et **Nouveau code** révoque l'ancien. Les codes refusés sont journalisés.
-- La console utilise HTTP simple sur le réseau local : l'appli autorise donc le trafic non chiffré. Utilise-la uniquement sur un réseau local de confiance, jamais via Internet.
+- **HTTPS avec certificat épinglé :** la console crée son propre certificat auto-signé. À la première connexion HTTPS, l'appli affiche son empreinte SHA-256 ; une fois acceptée, l'appli refuse tout autre certificat pour cette adresse, même signé par une autorité publique. Si le certificat a été remplacé volontairement dans la console, **Oublier ce certificat** dans Réglages permet d'accepter le nouveau. Changer d'adresse l'oublie aussi.
+- Les mesures de ce téléphone passent toujours en HTTP simple sur le port 38741, que la console n'accepte pas encore en HTTPS. Ne les envoie que sur un réseau local de confiance ou un VPN. La vue du parc avec une adresse HTTP simple fonctionne de la même façon, mais uniquement sur le réseau local.
 - Les codes sont enregistrés dans le stockage privé de l'appli et exclus des sauvegardes Android.
 
 ## Compiler depuis les sources
@@ -49,6 +50,6 @@ GitHub Actions lance les tests et publie un APK signé dans la version `latest` 
 | Quoi | Requête | Code |
 | --- | --- | --- |
 | Vue du parc | `GET /api/mobile/overview` | code d'accès téléphone, `Authorization: Bearer …` |
-| Mesures de ce téléphone | `POST /api/report` (même corps que les clients ordinateurs, plus `deviceKind: "phone"`, `batteryPercent`, `batteryCharging`) | code d'association |
+| Mesures de ce téléphone | `POST /api/report` sur le port 38741 (même corps que les clients ordinateurs, plus `deviceKind: "phone"`, `batteryPercent`, `batteryCharging`, `agentKind: "android"` et `agentVersion`) | code d'association |
 
-`403` signifie que l'accès téléphone est désactivé, `401` que le code est refusé.
+La vue du parc utilise `https://IP:38742` ou `http://IP:38741`. `401` signifie que le code est refusé. `403` est accompagné de `{"error": …}` : `disabled` (accès téléphone désactivé), `lan-only` (requête hors du réseau local) ou `https-required` (HTTP simple hors du réseau local). Avec la console 0.3.0 et suivantes, la vue contient aussi `profiles` (l'emplacement affiché sur chaque carte) et `maintenance` (appareils en maintenance planifiée, qui ne déclenchent pas d'alerte hors ligne).

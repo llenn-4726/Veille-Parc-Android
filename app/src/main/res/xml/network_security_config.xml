@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The admin console speaks plain HTTP on the local network (port 38741), at an address the
-     user types in. Cleartext is therefore allowed; the app only ever contacts that address. -->
+     user types in. Cleartext is therefore allowed; the app only ever contacts that address.
+     Its HTTPS endpoint (port 38742) uses a self-signed certificate: the app checks it with its
+     own pinned trust manager (Pinning.kt), not with the system certificates below. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>

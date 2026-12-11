@@ -33,6 +33,7 @@
 
     <string name="tag_admin">ADMIN</string>
     <string name="tag_phone">PHONE</string>
+    <string name="tag_maintenance">MAINTENANCE</string>
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>
     <string name="device_admin_subtitle">%1$s · %2$d cores · admin computer</string>
@@ -53,10 +54,22 @@
     <string name="err_timeout">The console did not answer in time</string>
     <string name="err_timeout_hint">Check that the admin computer is on and that Veille-Parc is open.</string>
     <string name="err_network">Cannot reach the console</string>
-    <string name="err_network_hint">Connect the phone to the same Wi-Fi as the admin computer, check the address, and allow TCP port 38741 in the admin computer\'s firewall.</string>
+    <string name="err_network_hint">Connect the phone to the same Wi-Fi as the admin computer, check the address, and allow TCP port 38741 (38742 for HTTPS) in the admin computer\'s firewall.</string>
     <string name="err_http">Unexpected answer from the console (HTTP %1$d)</string>
     <string name="err_bad_data">Unreadable answer from the console</string>
     <string name="err_old_console_hint">Check the address and port. If they are right, update Veille-Parc on the admin computer: phone access needs a recent version.</string>
+    <string name="err_lan_only">Phone access is limited to the local network</string>
+    <string name="err_lan_only_hint">Connect the phone to the admin computer\'s Wi-Fi or to your VPN. To use it from elsewhere, the administrator must allow phones outside the local network, and the app must use the HTTPS address.</string>
+    <string name="err_https_required">HTTPS is required outside the local network</string>
+    <string name="err_https_required_hint">In Settings, enter the HTTPS address shown in the console (https://…:38742).</string>
+    <string name="err_new_cert_hint">Compare the fingerprint with the one shown in the console before trusting it.</string>
+    <string name="err_cert_changed">The console\'s certificate has changed</string>
+    <string name="err_cert_changed_hint">This phone trusts another certificate for this address, so it refused the connection: someone may be intercepting it. If the certificate was replaced on purpose in the console, open Settings, forget the trusted certificate and check the new fingerprint.</string>
+
+    <string name="trust_title">Check the console\'s certificate</string>
+    <string name="trust_text">The connection to %1$s is encrypted with a certificate created by the console. Compare this fingerprint with the one shown on the admin computer, under Pair a client → Phone app:</string>
+    <string name="trust_warning">Trust it only if both match. This phone then refuses any other certificate for this address.</string>
+    <string name="trust_button">The fingerprints match: trust</string>
 
     <string name="phone_title">This phone</string>
     <string name="phone_send">Send this phone\'s measurements</string>
@@ -73,9 +86,9 @@
     <string name="settings_title">Settings</string>
     <string name="settings_subtitle">Connection to the admin console</string>
     <string name="settings_console">Admin console</string>
-    <string name="settings_console_help">The phone must be on the same local network (Wi-Fi) as the admin computer.</string>
+    <string name="settings_console_help">Enter the HTTPS address shown in the console (Veille-Parc 0.3.0 and later), or its local address. Unless the console allows phones outside the local network, the phone must be on the same Wi-Fi or a VPN.</string>
     <string name="settings_address">Address</string>
-    <string name="settings_address_error">Enter an address such as 192.168.1.20 or 192.168.1.20:38741.</string>
+    <string name="settings_address_error">Enter an address such as https://192.168.1.20:38742 or 192.168.1.20.</string>
     <string name="settings_viewer_code">Phone access code</string>
     <string name="settings_viewer_code_help">To see the fleet. Pair a client → Phone app.</string>
     <string name="settings_pairing_code">Pairing code (optional)</string>
@@ -90,7 +103,11 @@
     <string name="settings_test_ok_devices">%1$d device(s) in the fleet.</string>
     <string name="settings_where_title">Where to find the codes</string>
     <string name="settings_where_text">On the admin computer, open Veille-Parc and sign in. In Pair a client, click Enable phone access: the address and the phone access code appear in the Phone app card. The pairing code is shown above it.</string>
-    <string name="settings_security">The console uses plain HTTP: use this app only on a trusted local network, never over the Internet.</string>
+    <string name="settings_security">With an HTTPS address, the fleet view is encrypted and the console\'s certificate is checked. This phone\'s measurements still go over plain HTTP (port 38741): send them only on the local network.</string>
+    <string name="settings_certificate">Trusted certificate</string>
+    <string name="settings_certificate_text">This phone only accepts this certificate from %1$s:</string>
+    <string name="settings_certificate_forget">Forget this certificate</string>
+    <string name="settings_certificate_forget_help">Only if the console\'s certificate was replaced on purpose. The next connection will ask you to check the new fingerprint.</string>
     <string name="settings_version">Veille-Parc for Android %1$s</string>
 
     <string name="service_title">Veille-Parc</string>

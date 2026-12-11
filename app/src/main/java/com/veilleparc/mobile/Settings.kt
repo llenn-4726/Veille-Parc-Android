@@ -3,7 +3,10 @@ package com.veilleparc.mobile
 import android.content.Context
 import java.util.UUID
 
+/** Plain HTTP port of the console: reports, and the fleet view on the local network. */
 const val DEFAULT_PORT = 38741
+/** HTTPS port of the console (0.3.0 and later): the fleet view, encrypted. */
+const val DEFAULT_TLS_PORT = 38742
 
 /** Connection to the admin console, as typed in the Settings tab. */
 data class ServerSettings(
@@ -13,32 +16,55 @@ data class ServerSettings(
     val viewerCode: String = "",
     /** Pairing code: lets this phone send its own measurements. */
     val pairingCode: String = "",
+    /** True when the address is the console's HTTPS endpoint (https://…:38742). */
+    val secure: Boolean = false,
+    /** SHA-256 fingerprint of the console certificate the user accepted; empty until then. */
+    val pin: String = "",
 ) {
     val hasServer get() = host.isNotBlank()
     val canView get() = hasServer && viewerCode.isNotBlank()
     val canSend get() = hasServer && pairingCode.isNotBlank()
-    val baseUrl get() = "http://$host:$port"
-    val displayAddress get() = if (port == DEFAULT_PORT) host else "$host:$port"
+    /** Where the fleet view is read. */
+    val baseUrl get() = if (secure) "https://$host:$port" else "http://$host:$port"
+    /** Reports always go to the plain HTTP port: the console does not accept them over HTTPS yet. */
+    val reportUrl get() = if (secure) "http://$host:$DEFAULT_PORT" else "http://$host:$port"
+    /** Where reports go, as shown in the notification and the "This phone" tab. */
+    val reportAddress get() = if (secure) host else displayAddress
+    val displayAddress get() = when {
+        secure -> "https://$host:$port"
+        port == DEFAULT_PORT -> host
+        else -> "$host:$port"
+    }
+
+    /** Same console endpoint: an accepted certificate stays valid only for the same address. */
+    fun sameEndpoint(other: ServerSettings) = host.equals(other.host, ignoreCase = true) && port == other.port && secure == other.secure
 }
 
+data class ParsedAddress(val host: String, val port: Int, val secure: Boolean)
+
 /**
- * Reads "192.168.1.20" or "192.168.1.20:38741" (as shown by the console).
+ * Reads the addresses the console shows: "192.168.1.20", "192.168.1.20:38741" or
+ * "https://192.168.1.20:38742". Port 38742 without a scheme also means HTTPS.
  * Returns null when the text is not an IPv4 address or a host name with an optional port.
  */
-fun parseAddress(input: String): Pair<String, Int>? {
-    val text = input.trim().removePrefix("http://").trimEnd('/')
+fun parseAddress(input: String): ParsedAddress? {
+    var text = input.trim().trimEnd('/')
+    val scheme = when {
+        text.startsWith("https://", ignoreCase = true) -> { text = text.substring(8); "https" }
+        text.startsWith("http://", ignoreCase = true) -> { text = text.substring(7); "http" }
+        else -> null
+    }
     if (text.isEmpty()) return null
     val colon = text.lastIndexOf(':')
-    val (host, port) = if (colon > 0 && text.count { it == ':' } == 1) {
-        text.substring(0, colon) to (text.substring(colon + 1).toIntOrNull() ?: return null)
-    } else {
-        text to DEFAULT_PORT
-    }
+    val explicitPort = if (colon > 0 && text.count { it == ':' } == 1) (text.substring(colon + 1).toIntOrNull() ?: return null) else null
+    val host = if (explicitPort != null) text.substring(0, colon) else text
+    val secure = scheme == "https" || (scheme == null && explicitPort == DEFAULT_TLS_PORT)
+    val port = explicitPort ?: if (secure) DEFAULT_TLS_PORT else DEFAULT_PORT
     if (port !in 1..65535) return null
     val ipv4 = host.split('.').let { parts -> parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 && it.isNotEmpty() } }
     val hostName = host.matches(Regex("^[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$")) &&
         !host.all { it.isDigit() || it == '.' }
-    return if (ipv4 || hostName) host to port else null
+    return if (ipv4 || hostName) ParsedAddress(host, port, secure) else null
 }
 
 /** Result of the last report sent by [ReportService], shown in the "This phone" tab. */
@@ -56,6 +82,8 @@ class SettingsStore(context: Context) {
         port = prefs.getInt("port", DEFAULT_PORT),
         viewerCode = prefs.getString("viewerCode", "") ?: "",
         pairingCode = prefs.getString("pairingCode", "") ?: "",
+        secure = prefs.getBoolean("secure", false),
+        pin = prefs.getString("pin", "") ?: "",
     )
 
     fun save(settings: ServerSettings) {
@@ -64,6 +92,8 @@ class SettingsStore(context: Context) {
             .putInt("port", settings.port)
             .putString("viewerCode", settings.viewerCode.trim())
             .putString("pairingCode", settings.pairingCode.trim())
+            .putBoolean("secure", settings.secure)
+            .putString("pin", settings.pin)
             .apply()
     }
 
