@@ -9,11 +9,21 @@ import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLException
 
 /** Why a request to the console failed; the UI turns each case into a message and a hint. */
 sealed class ApiError : Exception() {
     /** 403: phone access is turned off in the console. */
     data object Disabled : ApiError()
+    /** 403: the console only answers phones on its local network or a VPN. */
+    data object LanOnly : ApiError()
+    /** 403: from outside the local network, the console only answers over HTTPS. */
+    data object HttpsRequired : ApiError()
+    /** First HTTPS connection: the user must compare and accept this certificate fingerprint. */
+    data class NewCertificate(val fingerprint: String) : ApiError()
+    /** The console presented another certificate than the one accepted before. */
+    data class CertificateChanged(val fingerprint: String) : ApiError()
     /** 401: the code was refused. */
     data object Unauthorized : ApiError()
     data object Timeout : ApiError()
@@ -23,6 +33,10 @@ sealed class ApiError : Exception() {
 
     fun encode(): String = when (this) {
         Disabled -> "disabled"
+        LanOnly -> "lan-only"
+        HttpsRequired -> "https-required"
+        is NewCertificate -> "new-cert:$fingerprint"
+        is CertificateChanged -> "changed-cert:$fingerprint"
         Unauthorized -> "unauthorized"
         Timeout -> "timeout"
         BadData -> "baddata"
@@ -33,6 +47,10 @@ sealed class ApiError : Exception() {
     companion object {
         fun decode(text: String): ApiError = when {
             text == "disabled" -> Disabled
+            text == "lan-only" -> LanOnly
+            text == "https-required" -> HttpsRequired
+            text.startsWith("new-cert:") -> NewCertificate(text.removePrefix("new-cert:"))
+            text.startsWith("changed-cert:") -> CertificateChanged(text.removePrefix("changed-cert:"))
             text == "unauthorized" -> Unauthorized
             text == "timeout" -> Timeout
             text == "baddata" -> BadData
@@ -74,6 +92,10 @@ data class Device(
     val online: Boolean,
     val sourceIp: String,
     val isAdmin: Boolean = false,
+    /** Location or group set in the console's inventory sheet; empty when none. */
+    val location: String = "",
+    /** In planned maintenance: the console suspends its outage alerts. */
+    val inMaintenance: Boolean = false,
 )
 
 data class Incident(
@@ -104,20 +126,25 @@ object Api {
 
     /** `GET /api/mobile/overview` with the phone access code. Blocking: call from a background thread. */
     fun fetchOverview(settings: ServerSettings): Overview {
-        val body = request(settings, "GET", "/api/mobile/overview", settings.viewerCode, null)
+        val pinning = if (settings.secure) Pinning.connection(settings.pin) else null
+        val body = request(settings.baseUrl + "/api/mobile/overview", "GET", settings.viewerCode, null, pinning, settings.pin)
         return try { parseOverview(body) } catch (error: Exception) { throw ApiError.BadData }
     }
 
     /** `POST /api/report` with the pairing code, the same request as the computer clients. */
     fun sendReport(settings: ServerSettings, report: JSONObject) {
-        request(settings, "POST", "/api/report", settings.pairingCode, report.toString())
+        request(settings.reportUrl + "/api/report", "POST", settings.pairingCode, report.toString(), null, "")
     }
 
-    private fun request(settings: ServerSettings, method: String, path: String, code: String, body: String?): String {
+    private fun request(url: String, method: String, code: String, body: String?, pinning: Pinning.Connection?, pin: String): String {
         val connection = try {
-            URL(settings.baseUrl + path).openConnection() as HttpURLConnection
+            URL(url).openConnection() as HttpURLConnection
         } catch (error: Exception) {
             throw ApiError.Network(error.message ?: "invalid address")
+        }
+        if (connection is HttpsURLConnection && pinning != null) {
+            connection.sslSocketFactory = pinning.socketFactory
+            connection.hostnameVerifier = pinning.hostnames
         }
         try {
             connection.requestMethod = method
@@ -137,11 +164,20 @@ object Api {
             when (status) {
                 200 -> return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 401 -> throw ApiError.Unauthorized
-                403 -> throw ApiError.Disabled
+                403 -> throw forbidden(connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() })
                 else -> throw ApiError.Http(status)
             }
         } catch (error: ApiError) {
             throw error
+        } catch (error: SSLException) {
+            // The trust manager saw the certificate: either it is new, or it is not the pinned one.
+            val presented = pinning?.trust?.presented
+            throw when {
+                presented == null -> ApiError.Network(error.message ?: "TLS error")
+                Pinning.matches(pin, presented) -> ApiError.Network(error.message ?: "TLS error")
+                pin.isBlank() -> ApiError.NewCertificate(presented)
+                else -> ApiError.CertificateChanged(presented)
+            }
         } catch (error: SocketTimeoutException) {
             throw ApiError.Timeout
         } catch (error: ConnectException) {
@@ -157,15 +193,27 @@ object Api {
         }
     }
 
+    /** A 403 body names the reason: `disabled`, `lan-only` or `https-required` (console 0.3.0+). */
+    fun forbidden(body: String?): ApiError =
+        when (runCatching { JSONObject(body ?: "").optString("error") }.getOrDefault("")) {
+            "lan-only" -> ApiError.LanOnly
+            "https-required" -> ApiError.HttpsRequired
+            else -> ApiError.Disabled
+        }
+
     fun parseOverview(text: String): Overview {
         val json = JSONObject(text)
         val admin = json.getJSONObject("admin")
         val generatedAt = json.optLong("generatedAt")
+        // Console 0.3.0 and later: inventory sheets ("local" is the admin computer) and maintenance windows.
+        val profiles = json.optJSONObject("profiles")
+        fun location(id: String) = profiles?.optJSONObject(id)?.optString("group").orEmpty().trim()
+        val maintenance = json.optJSONObject("maintenance")?.keys()?.asSequence()?.toSet().orEmpty()
         return Overview(
             generatedAt = generatedAt,
             appVersion = json.optString("appVersion"),
             offlineAfterSecs = json.optLong("offlineAfterSecs", 15),
-            admin = Device(id = "admin", metrics = parseMetrics(admin), lastSeen = generatedAt, online = true, sourceIp = "", isAdmin = true),
+            admin = Device(id = "admin", metrics = parseMetrics(admin), lastSeen = generatedAt, online = true, sourceIp = "", isAdmin = true, location = location("local")),
             clients = json.optJSONArray("clients").objects().map { client ->
                 Device(
                     id = client.getString("deviceId"),
@@ -173,6 +221,8 @@ object Api {
                     lastSeen = client.optLong("lastSeen"),
                     online = client.optBoolean("online"),
                     sourceIp = client.optString("sourceIp"),
+                    location = location(client.getString("deviceId")),
+                    inMaintenance = client.getString("deviceId") in maintenance,
                 )
             },
             incidents = json.optJSONArray("incidents").objects().map { incident ->
@@ -214,8 +264,11 @@ object Api {
         )
     }
 
-    /** The report body expected by the console (`POST /api/report`). */
-    fun reportJson(deviceId: String, metrics: Metrics): JSONObject {
+    /**
+     * The report body expected by the console (`POST /api/report`). [agentVersion] is this app's
+     * version: with `agentKind` it lets the console flag outdated apps (older consoles ignore both).
+     */
+    fun reportJson(deviceId: String, metrics: Metrics, agentVersion: String? = null): JSONObject {
         val disks = JSONArray()
         metrics.disks.forEach { disk ->
             disks.put(JSONObject().put("name", disk.name).put("mountPoint", disk.mountPoint).put("totalBytes", disk.totalBytes).put("usedBytes", disk.usedBytes).put("percent", disk.percent))
@@ -238,6 +291,7 @@ object Api {
         metrics.deviceKind?.let { body.put("deviceKind", it) }
         metrics.batteryPercent?.let { body.put("batteryPercent", it) }
         metrics.batteryCharging?.let { body.put("batteryCharging", it) }
+        if (agentVersion != null) body.put("agentKind", "android").put("agentVersion", agentVersion)
         return JSONObject().put("deviceId", deviceId).put("metrics", body)
     }
 }

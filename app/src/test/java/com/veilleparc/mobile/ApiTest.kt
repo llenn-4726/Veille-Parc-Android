@@ -22,7 +22,10 @@ class ApiTest {
             "metrics":{"hostName":"salle-b-07","osName":"Windows 11","cpuPercent":12,"cpuCount":4,"ramTotalBytes":1,"ramUsedBytes":1,
                        "ramPercent":100,"uptimeSeconds":1,"disks":[{"name":"","mountPoint":"C:\\","totalBytes":10,"usedBytes":9,"percent":90}],
                        "network":{"connected":false,"interfaces":[]}}}],
-         "incidents":[{"key":"k","kind":"performance","deviceId":"pc-2","hostName":"salle-b-07","metric":"cpu","value":91.5,"threshold":85,"unit":"%","startedAt":700}]}
+         "incidents":[{"key":"k","kind":"performance","deviceId":"pc-2","hostName":"salle-b-07","metric":"cpu","value":91.5,"threshold":85,"unit":"%","startedAt":700}],
+         "profiles":{"local":{"group":"Admin office","owner":"IT"},"pc-2":{"group":" Room B ","owner":""}},
+         "maintenance":{"pc-2":{"hostName":"salle-b-07","startedAt":900,"until":null,"reason":"new disk","startedBy":"admin"}},
+         "agentBaseline":{"linux":"0.3.0","windows":"0.4.0","android":"1.1.0"}}
     """.trimIndent()
 
     @Test
@@ -40,13 +43,28 @@ class ApiTest {
         assertNull(pc.metrics.batteryPercent)
         assertEquals("C:\\", pc.metrics.mainDisk?.mountPoint)
         assertEquals(91.5, overview.incidents.single().value, 0.0)
+        assertEquals("Admin office", overview.admin.location)
+        assertEquals("Room B", pc.location)
+        assertTrue(pc.inMaintenance)
+        assertEquals("", phone.location)
+        assertFalse(phone.inMaintenance)
+    }
+
+    @Test
+    fun olderConsolesWithoutProfilesStillParse() {
+        val older = org.json.JSONObject(sample).apply { remove("profiles"); remove("maintenance"); remove("agentBaseline") }
+        val overview = Api.parseOverview(older.toString())
+        assertEquals("", overview.admin.location)
+        assertFalse(overview.clients[1].inMaintenance)
     }
 
     @Test
     fun reportRoundTripKeepsPhoneFields() {
         val metrics = Api.parseOverview(sample).clients[0].metrics
-        val report = Api.reportJson("Pixel-8-1a2b3c4d", metrics)
+        val report = Api.reportJson("Pixel-8-1a2b3c4d", metrics, "1.1.0")
         assertEquals("Pixel-8-1a2b3c4d", report.getString("deviceId"))
+        assertEquals("android", report.getJSONObject("metrics").getString("agentKind"))
+        assertEquals("1.1.0", report.getJSONObject("metrics").getString("agentVersion"))
         val again = Api.parseMetrics(report.getJSONObject("metrics"))
         assertEquals(metrics, again)
     }
@@ -57,19 +75,49 @@ class ApiTest {
         val body = Api.reportJson("pc", metrics).getJSONObject("metrics")
         assertFalse(body.has("batteryPercent"))
         assertFalse(body.has("deviceKind"))
+        assertFalse(body.has("agentKind"))
+    }
+
+    @Test
+    fun forbiddenAnswersNameTheirReason() {
+        assertEquals(ApiError.Disabled, Api.forbidden("""{"error":"disabled"}"""))
+        assertEquals(ApiError.LanOnly, Api.forbidden("""{"error":"lan-only"}"""))
+        assertEquals(ApiError.HttpsRequired, Api.forbidden("""{"error":"https-required"}"""))
+        assertEquals(ApiError.Disabled, Api.forbidden(null))
+        assertEquals(ApiError.Disabled, Api.forbidden("Forbidden"))
     }
 
     @Test
     fun addressesAreParsed() {
-        assertEquals("192.168.1.20" to 38741, parseAddress("192.168.1.20"))
-        assertEquals("192.168.1.20" to 38741, parseAddress(" 192.168.1.20:38741 "))
-        assertEquals("192.168.1.20" to 8080, parseAddress("http://192.168.1.20:8080/"))
-        assertEquals("admin-pc.local" to 38741, parseAddress("admin-pc.local"))
+        assertEquals(ParsedAddress("192.168.1.20", 38741, false), parseAddress("192.168.1.20"))
+        assertEquals(ParsedAddress("192.168.1.20", 38741, false), parseAddress(" 192.168.1.20:38741 "))
+        assertEquals(ParsedAddress("192.168.1.20", 8080, false), parseAddress("http://192.168.1.20:8080/"))
+        assertEquals(ParsedAddress("admin-pc.local", 38741, false), parseAddress("admin-pc.local"))
+        assertEquals(ParsedAddress("192.168.1.20", 38742, true), parseAddress("https://192.168.1.20:38742"))
+        assertEquals(ParsedAddress("192.168.1.20", 38742, true), parseAddress("HTTPS://192.168.1.20"))
+        assertEquals(ParsedAddress("192.168.1.20", 38742, true), parseAddress("192.168.1.20:38742"))
+        assertEquals(ParsedAddress("vpn.example.org", 443, true), parseAddress("https://vpn.example.org:443/"))
+        assertNull(parseAddress("https://"))
         assertNull(parseAddress(""))
         assertNull(parseAddress("192.168.1.300"))
         assertNull(parseAddress("192.168.1.20:0"))
         assertNull(parseAddress("192.168.1"))
         assertNull(parseAddress("bad host"))
+    }
+
+    @Test
+    fun httpsSettingsSendReportsToThePlainPort() {
+        val secure = ServerSettings("192.168.1.20", 38742, "v", "p", secure = true, pin = "AB")
+        assertEquals("https://192.168.1.20:38742", secure.baseUrl)
+        assertEquals("http://192.168.1.20:38741", secure.reportUrl)
+        assertEquals("https://192.168.1.20:38742", secure.displayAddress)
+        assertEquals("192.168.1.20", secure.reportAddress)
+        val plain = ServerSettings("192.168.1.20", 38741, "v", "p")
+        assertEquals("http://192.168.1.20:38741", plain.baseUrl)
+        assertEquals(plain.baseUrl, plain.reportUrl)
+        assertTrue(secure.sameEndpoint(secure.copy(viewerCode = "other", pin = "")))
+        assertFalse(secure.sameEndpoint(secure.copy(host = "192.168.1.21")))
+        assertFalse(secure.sameEndpoint(plain.copy(port = 38742)))
     }
 
     @Test
@@ -82,7 +130,8 @@ class ApiTest {
 
     @Test
     fun errorsSurviveStorage() {
-        listOf(ApiError.Disabled, ApiError.Unauthorized, ApiError.Timeout, ApiError.BadData, ApiError.Http(404), ApiError.Network("refused"))
+        listOf(ApiError.Disabled, ApiError.LanOnly, ApiError.HttpsRequired, ApiError.NewCertificate("AB:CD"), ApiError.CertificateChanged("EF:01"),
+            ApiError.Unauthorized, ApiError.Timeout, ApiError.BadData, ApiError.Http(404), ApiError.Network("refused"))
             .forEach { assertEquals(it, ApiError.decode(it.encode())) }
     }
 

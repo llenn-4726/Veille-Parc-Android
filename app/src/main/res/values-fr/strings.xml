@@ -31,6 +31,7 @@
 
     <string name="tag_admin">ADMIN</string>
     <string name="tag_phone">TÉLÉPHONE</string>
+    <string name="tag_maintenance">MAINTENANCE</string>
     <string name="status_online">En ligne</string>
     <string name="status_offline">Déconnecté</string>
     <string name="device_admin_subtitle">%1$s · %2$d cœurs · ordinateur admin</string>
@@ -51,10 +52,22 @@
     <string name="err_timeout">La console n’a pas répondu à temps</string>
     <string name="err_timeout_hint">Vérifie que l’ordinateur admin est allumé et que Veille-Parc est ouvert.</string>
     <string name="err_network">Impossible de joindre la console</string>
-    <string name="err_network_hint">Connecte le téléphone au même Wi-Fi que l’ordinateur admin, vérifie l’adresse et autorise le port TCP 38741 dans le pare-feu de l’ordinateur admin.</string>
+    <string name="err_network_hint">Connecte le téléphone au même Wi-Fi que l’ordinateur admin, vérifie l’adresse et autorise le port TCP 38741 (38742 pour le HTTPS) dans le pare-feu de l’ordinateur admin.</string>
     <string name="err_http">Réponse inattendue de la console (HTTP %1$d)</string>
     <string name="err_bad_data">Réponse illisible de la console</string>
     <string name="err_old_console_hint">Vérifie l’adresse et le port. S’ils sont bons, mets à jour Veille-Parc sur l’ordinateur admin : l’accès téléphone demande une version récente.</string>
+    <string name="err_lan_only">L’accès téléphone est limité au réseau local</string>
+    <string name="err_lan_only_hint">Connecte le téléphone au Wi-Fi de l’ordinateur admin ou à ton VPN. Pour l’utiliser ailleurs, l’administrateur doit autoriser les téléphones hors du réseau local, et l’appli doit utiliser l’adresse HTTPS.</string>
+    <string name="err_https_required">HTTPS obligatoire hors du réseau local</string>
+    <string name="err_https_required_hint">Dans Réglages, saisis l’adresse HTTPS affichée dans la console (https://…:38742).</string>
+    <string name="err_new_cert_hint">Compare l’empreinte avec celle affichée dans la console avant de lui faire confiance.</string>
+    <string name="err_cert_changed">Le certificat de la console a changé</string>
+    <string name="err_cert_changed_hint">Ce téléphone fait confiance à un autre certificat pour cette adresse : il a donc refusé la connexion, quelqu’un l’intercepte peut-être. Si le certificat a été remplacé volontairement dans la console, ouvre Réglages, oublie le certificat de confiance et vérifie la nouvelle empreinte.</string>
+
+    <string name="trust_title">Vérifie le certificat de la console</string>
+    <string name="trust_text">La connexion à %1$s est chiffrée avec un certificat créé par la console. Compare cette empreinte avec celle affichée sur l’ordinateur admin, dans Associer un client → Application téléphone :</string>
+    <string name="trust_warning">Fais-lui confiance uniquement si les deux correspondent. Ce téléphone refusera ensuite tout autre certificat pour cette adresse.</string>
+    <string name="trust_button">Les empreintes correspondent : faire confiance</string>
 
     <string name="phone_title">Ce téléphone</string>
     <string name="phone_send">Envoyer les mesures de ce téléphone</string>
@@ -71,9 +84,9 @@
     <string name="settings_title">Réglages</string>
     <string name="settings_subtitle">Connexion à la console admin</string>
     <string name="settings_console">Console admin</string>
-    <string name="settings_console_help">Le téléphone doit être sur le même réseau local (Wi-Fi) que l’ordinateur admin.</string>
+    <string name="settings_console_help">Saisis l’adresse HTTPS affichée dans la console (Veille-Parc 0.3.0 et suivantes), ou son adresse locale. Sauf si la console autorise les téléphones hors du réseau local, le téléphone doit être sur le même Wi-Fi ou un VPN.</string>
     <string name="settings_address">Adresse</string>
-    <string name="settings_address_error">Saisis une adresse comme 192.168.1.20 ou 192.168.1.20:38741.</string>
+    <string name="settings_address_error">Saisis une adresse comme https://192.168.1.20:38742 ou 192.168.1.20.</string>
     <string name="settings_viewer_code">Code d’accès téléphone</string>
     <string name="settings_viewer_code_help">Pour voir le parc. Associer un client → Application téléphone.</string>
     <string name="settings_pairing_code">Code d’association (facultatif)</string>
@@ -88,7 +101,11 @@
     <string name="settings_test_ok_devices">%1$d appareil(s) dans le parc.</string>
     <string name="settings_where_title">Où trouver les codes</string>
     <string name="settings_where_text">Sur l’ordinateur admin, ouvre Veille-Parc et connecte-toi. Dans Associer un client, clique sur Activer l’accès téléphone : l’adresse et le code d’accès téléphone apparaissent dans la carte Application téléphone. Le code d’association est affiché juste au-dessus.</string>
-    <string name="settings_security">La console utilise HTTP simple : utilise cette appli uniquement sur un réseau local de confiance, jamais via Internet.</string>
+    <string name="settings_security">Avec une adresse HTTPS, la vue du parc est chiffrée et le certificat de la console est vérifié. Les mesures de ce téléphone passent toujours en HTTP simple (port 38741) : ne les envoie que sur le réseau local.</string>
+    <string name="settings_certificate">Certificat de confiance</string>
+    <string name="settings_certificate_text">Ce téléphone n’accepte que ce certificat de la part de %1$s :</string>
+    <string name="settings_certificate_forget">Oublier ce certificat</string>
+    <string name="settings_certificate_forget_help">Uniquement si le certificat de la console a été remplacé volontairement. La prochaine connexion te demandera de vérifier la nouvelle empreinte.</string>
     <string name="settings_version">Veille-Parc pour Android %1$s</string>
 
     <string name="service_title">Veille-Parc</string>

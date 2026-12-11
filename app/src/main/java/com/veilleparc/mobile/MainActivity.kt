@@ -116,7 +116,11 @@ private fun App() {
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
-                Tab.Fleet -> FleetScreen(settings, openSettings = { tab = Tab.Settings })
+                Tab.Fleet -> FleetScreen(settings, openSettings = { tab = Tab.Settings }, onTrust = { fingerprint ->
+                    val updated = settings.copy(pin = fingerprint)
+                    store.save(updated)
+                    settings = updated
+                })
                 Tab.Phone -> PhoneScreen(store, settings, openSettings = { tab = Tab.Settings })
                 Tab.Settings -> SettingsScreen(settings, onSave = { updated ->
                     store.save(updated)
@@ -152,7 +156,7 @@ private sealed interface FleetState {
 }
 
 @Composable
-private fun FleetScreen(settings: ServerSettings, openSettings: () -> Unit) {
+private fun FleetScreen(settings: ServerSettings, openSettings: () -> Unit, onTrust: (String) -> Unit) {
     var state by remember(settings) { mutableStateOf<FleetState>(FleetState.Loading) }
     var refreshKey by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -187,7 +191,9 @@ private fun FleetScreen(settings: ServerSettings, openSettings: () -> Unit) {
             return@LazyColumn
         }
         val failure = state as? FleetState.Failed
-        if (failure != null) item { Box(Modifier.padding(horizontal = 16.dp)) { ErrorCard(failure.error, forView = true, openSettings = openSettings) } }
+        val newCertificate = failure?.error as? ApiError.NewCertificate
+        if (newCertificate != null) item { Box(Modifier.padding(horizontal = 16.dp)) { TrustCard(newCertificate.fingerprint, settings.displayAddress) { onTrust(newCertificate.fingerprint) } } }
+        else if (failure != null) item { Box(Modifier.padding(horizontal = 16.dp)) { ErrorCard(failure.error, forView = true, openSettings = openSettings) } }
         if (state is FleetState.Loading) item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Palette.accent) } }
         if (overview != null) {
             item { Box(Modifier.padding(horizontal = 16.dp)) { Summary(overview, alerts.size) } }
@@ -210,12 +216,33 @@ private fun SetupCard(openSettings: () -> Unit) {
     }
 }
 
+/** First HTTPS connection: shows the console's fingerprint so the user can compare it before trusting it. */
+@Composable
+private fun TrustCard(fingerprint: String, address: String, onTrust: () -> Unit) {
+    Panel {
+        SectionTitle(stringResource(R.string.trust_title))
+        Text(stringResource(R.string.trust_text, address), fontSize = 13.sp, color = Palette.textSoft)
+        Fingerprint(fingerprint)
+        Text(stringResource(R.string.trust_warning), fontSize = 12.sp, color = Palette.warn)
+        Button(onClick = onTrust) { Text(stringResource(R.string.trust_button)) }
+    }
+}
+
+@Composable
+private fun Fingerprint(fingerprint: String) {
+    Text(
+        Pinning.display(fingerprint), fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp, color = Palette.text,
+        modifier = Modifier.fillMaxWidth().background(Palette.surfaceMuted, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+    )
+}
+
 @Composable
 private fun ErrorCard(error: ApiError, forView: Boolean, openSettings: (() -> Unit)?) {
     val (title, hint) = errorText(error, forView)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ResultBox(ok = false, title = title, hint = hint)
-        if (openSettings != null && (error is ApiError.Unauthorized || error is ApiError.Network)) {
+        if (error is ApiError.CertificateChanged) Fingerprint(error.fingerprint)
+        if (openSettings != null && (error is ApiError.Unauthorized || error is ApiError.Network || error is ApiError.CertificateChanged || error is ApiError.HttpsRequired)) {
             TextButton(onClick = openSettings) { Text(stringResource(R.string.open_settings)) }
         }
     }
@@ -224,6 +251,10 @@ private fun ErrorCard(error: ApiError, forView: Boolean, openSettings: (() -> Un
 @Composable
 fun errorText(error: ApiError, forView: Boolean): Pair<String, String> = when (error) {
     ApiError.Disabled -> stringResource(R.string.err_disabled) to stringResource(R.string.err_disabled_hint)
+    ApiError.LanOnly -> stringResource(R.string.err_lan_only) to stringResource(R.string.err_lan_only_hint)
+    ApiError.HttpsRequired -> stringResource(R.string.err_https_required) to stringResource(R.string.err_https_required_hint)
+    is ApiError.NewCertificate -> stringResource(R.string.trust_title) to stringResource(R.string.err_new_cert_hint)
+    is ApiError.CertificateChanged -> stringResource(R.string.err_cert_changed) to stringResource(R.string.err_cert_changed_hint)
     ApiError.Unauthorized -> if (forView) stringResource(R.string.err_view_code) to stringResource(R.string.err_view_code_hint)
         else stringResource(R.string.err_pairing_code) to stringResource(R.string.err_pairing_code_hint)
     ApiError.Timeout -> stringResource(R.string.err_timeout) to stringResource(R.string.err_timeout_hint)
@@ -256,7 +287,8 @@ private data class AlertItem(val name: String, val message: String)
 private fun alertsOf(overview: Overview): List<AlertItem> {
     val items = mutableListOf<AlertItem>()
     if (!overview.admin.metrics.connected) items += AlertItem(overview.admin.metrics.hostName, stringResource(R.string.alert_admin_network))
-    overview.clients.filter { !it.online }.forEach {
+    // Devices in planned maintenance are expected to be off: the console raises no alert for them.
+    overview.clients.filter { !it.online && !it.inMaintenance }.forEach {
         items += AlertItem(it.metrics.hostName, stringResource(R.string.alert_silent, age(overview.generatedAt - it.lastSeen)))
     }
     overview.incidents.forEach {
@@ -290,7 +322,7 @@ private fun DeviceCard(device: Device, now: Long) {
     val subtitle = when {
         device.isAdmin -> stringResource(R.string.device_admin_subtitle, metrics.osName, metrics.cpuCount)
         else -> stringResource(R.string.device_remote_subtitle, metrics.osName, age(now - device.lastSeen))
-    }
+    }.let { if (device.location.isNotEmpty()) "${device.location} · $it" else it }
     Panel(Modifier.clickable { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -298,11 +330,13 @@ private fun DeviceCard(device: Device, now: Long) {
                     Text(metrics.hostName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Palette.text, modifier = Modifier.weight(1f, fill = false), maxLines = 1)
                     if (device.isAdmin) Pill(stringResource(R.string.tag_admin), Palette.accentSoft, Palette.accentStrong)
                     if (metrics.isPhone) Pill(stringResource(R.string.tag_phone), Palette.phoneTag, Palette.phoneTagText)
+                    if (device.inMaintenance) Pill(stringResource(R.string.tag_maintenance), Palette.warnSoft, Palette.warn)
                 }
                 Text(subtitle, fontSize = 12.sp, color = Palette.muted, maxLines = 1)
             }
             Spacer(Modifier.width(8.dp))
             if (device.online) Pill(stringResource(R.string.status_online), Palette.accentSoft, Palette.accentStrong, dot = true)
+            else if (device.inMaintenance) Pill(stringResource(R.string.status_offline), Palette.surfaceMuted, Palette.muted, dot = true)
             else Pill(stringResource(R.string.status_offline), Palette.dangerSoft, Palette.danger, dot = true)
         }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -394,7 +428,7 @@ private fun PhoneScreen(store: SettingsStore, settings: ServerSettings, openSett
                     !enabled -> Text(stringResource(R.string.phone_off), fontSize = 13.sp, color = Palette.muted)
                     else -> when (val current = status) {
                         SendStatus.Never -> Text(stringResource(R.string.phone_starting), fontSize = 13.sp, color = Palette.muted)
-                        is SendStatus.Ok -> ResultBox(true, stringResource(R.string.phone_ok, settings.displayAddress), stringResource(R.string.phone_last_sent, age(System.currentTimeMillis() / 1000 - current.at)))
+                        is SendStatus.Ok -> ResultBox(true, stringResource(R.string.phone_ok, settings.reportAddress), stringResource(R.string.phone_last_sent, age(System.currentTimeMillis() / 1000 - current.at)))
                         is SendStatus.Failed -> { val (title, hint) = errorText(current.error, forView = false); ResultBox(false, title, hint = hint) }
                     }
                 }
@@ -425,7 +459,7 @@ private sealed interface TestState {
     data object Idle : TestState
     data object Running : TestState
     data class Ok(val devices: Int) : TestState
-    data class Failed(val error: ApiError) : TestState
+    data class Failed(val error: ApiError, val candidate: ServerSettings) : TestState
 }
 
 @Composable
@@ -442,7 +476,20 @@ private fun SettingsScreen(settings: ServerSettings, onSave: (ServerSettings) ->
     fun current(): ServerSettings? {
         val parsed = parseAddress(address)
         addressError = parsed == null
-        return parsed?.let { (host, port) -> ServerSettings(host, port, viewerCode.trim(), pairingCode.trim()) }
+        return parsed?.let { address ->
+            val candidate = ServerSettings(address.host, address.port, viewerCode.trim(), pairingCode.trim(), address.secure)
+            // An accepted certificate only stays trusted for the same console address.
+            if (candidate.sameEndpoint(settings)) candidate.copy(pin = settings.pin) else candidate
+        }
+    }
+
+    fun runTest(candidate: ServerSettings) {
+        test = TestState.Running
+        scope.launch {
+            test = try {
+                TestState.Ok(withContext(Dispatchers.IO) { Api.fetchOverview(candidate) }.devices.size)
+            } catch (error: ApiError) { TestState.Failed(error, candidate) }
+        }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -453,7 +500,7 @@ private fun SettingsScreen(settings: ServerSettings, onSave: (ServerSettings) ->
                 Text(stringResource(R.string.settings_console_help), fontSize = 13.sp, color = Palette.textSoft)
                 OutlinedTextField(
                     value = address, onValueChange = { address = it; addressError = false; saved = false; test = TestState.Idle },
-                    label = { Text(stringResource(R.string.settings_address)) }, placeholder = { Text("192.168.1.20:38741") },
+                    label = { Text(stringResource(R.string.settings_address)) }, placeholder = { Text("https://192.168.1.20:38742") },
                     isError = addressError, supportingText = if (addressError) { { Text(stringResource(R.string.settings_address_error)) } } else null,
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),
                 )
@@ -479,15 +526,7 @@ private fun SettingsScreen(settings: ServerSettings, onSave: (ServerSettings) ->
                     Button(onClick = { current()?.let { onSave(it); saved = true } }) { Text(stringResource(R.string.settings_save)) }
                     OutlinedButton(
                         enabled = test != TestState.Running,
-                        onClick = {
-                            val candidate = current() ?: return@OutlinedButton
-                            test = TestState.Running
-                            scope.launch {
-                                test = try {
-                                    TestState.Ok(withContext(Dispatchers.IO) { Api.fetchOverview(candidate) }.devices.size)
-                                } catch (error: ApiError) { TestState.Failed(error) }
-                            }
-                        },
+                        onClick = { current()?.let { runTest(it) } },
                     ) { Text(stringResource(R.string.settings_test)) }
                 }
                 if (saved) Text(stringResource(R.string.settings_saved), fontSize = 13.sp, color = Palette.accent)
@@ -495,7 +534,23 @@ private fun SettingsScreen(settings: ServerSettings, onSave: (ServerSettings) ->
                     TestState.Idle -> {}
                     TestState.Running -> Text(stringResource(R.string.settings_testing), fontSize = 13.sp, color = Palette.muted)
                     is TestState.Ok -> ResultBox(true, stringResource(R.string.settings_test_ok), stringResource(R.string.settings_test_ok_devices, current.devices))
-                    is TestState.Failed -> { val (title, hint) = errorText(current.error, forView = true); ResultBox(false, title, hint = hint) }
+                    is TestState.Failed -> when (val error = current.error) {
+                        is ApiError.NewCertificate -> TrustCard(error.fingerprint, current.candidate.displayAddress) {
+                            // Trusting saves the tested address with its certificate, then tests again.
+                            val trusted = current.candidate.copy(pin = error.fingerprint)
+                            onSave(trusted); saved = true; runTest(trusted)
+                        }
+                        else -> ErrorCard(error, forView = true, openSettings = null)
+                    }
+                }
+            }
+            if (settings.secure && settings.pin.isNotEmpty()) {
+                Panel {
+                    SectionTitle(stringResource(R.string.settings_certificate))
+                    Text(stringResource(R.string.settings_certificate_text, settings.displayAddress), fontSize = 13.sp, color = Palette.textSoft)
+                    Fingerprint(settings.pin)
+                    OutlinedButton(onClick = { onSave(settings.copy(pin = "")); test = TestState.Idle }) { Text(stringResource(R.string.settings_certificate_forget)) }
+                    Text(stringResource(R.string.settings_certificate_forget_help), fontSize = 12.sp, color = Palette.muted)
                 }
             }
             Panel {

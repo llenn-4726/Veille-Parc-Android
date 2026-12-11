@@ -16,8 +16,8 @@ android {
         applicationId = "com.veilleparc.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     signingConfigs {
@@ -45,7 +45,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
@@ -64,4 +64,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // org.json is part of Android; unit tests run on the JVM and need the real implementation.
     testImplementation("org.json:json:20240303")
+    // Creates a throwaway self-signed certificate for the HTTPS pinning tests (no key in the repository).
+    testImplementation("org.bouncycastle:bcpkix-jdk18on:1.79")
 }
