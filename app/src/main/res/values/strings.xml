@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Veille-Parc</string>
+
+    <string name="tab_fleet">Fleet</string>
+    <string name="tab_phone">This phone</string>
+    <string name="tab_settings">Settings</string>
+    <string name="refresh">Refresh</string>
+    <string name="open_settings">Open settings</string>
+
+    <string name="fleet_title">Fleet</string>
+    <string name="fleet_updated">Updated at %1$s</string>
+    <string name="fleet_alerts">Alerts</string>
+    <string name="fleet_devices">Devices</string>
+    <string name="summary_devices">Devices</string>
+    <string name="summary_online">Online</string>
+    <string name="summary_alerts">Alerts</string>
+    <string name="setup_title">Connect to your console</string>
+    <string name="setup_text">Enter the address of the admin computer and the phone access code. You find both in Veille-Parc, under Pair a client → Phone app.</string>
+    <string name="setup_button">Set up</string>
+
+    <string name="alert_admin_network">The admin computer has no network connection</string>
+    <string name="alert_silent">No report for %1$s</string>
+    <string name="alert_incident">%1$s: %2$s %3$s (threshold %4$s %3$s) for %5$s</string>
+    <string name="metric_cpu">CPU</string>
+    <string name="metric_ram">RAM</string>
+    <string name="metric_disk">Disk</string>
+    <string name="metric_storage">Storage</string>
+    <string name="metric_battery">Battery</string>
+    <string name="metric_latency">HTTP receiver P95</string>
+    <string name="metric_errors">HTTP errors</string>
+    <string name="charging">Charging</string>
+
+    <string name="tag_admin">ADMIN</string>
+    <string name="tag_phone">PHONE</string>
+    <string name="status_online">Online</string>
+    <string name="status_offline">Offline</string>
+    <string name="device_admin_subtitle">%1$s · %2$d cores · admin computer</string>
+    <string name="device_remote_subtitle">%1$s · report %2$s ago</string>
+    <string name="details_storage">Storage</string>
+    <string name="details_network">Network</string>
+    <string name="details_none">None</string>
+    <string name="details_used">%1$s used of %2$s</string>
+    <string name="details_source_ip">Seen from %1$s</string>
+    <string name="details_uptime">Up for %1$s</string>
+
+    <string name="err_disabled">Phone access is turned off</string>
+    <string name="err_disabled_hint">On the admin computer, open Veille-Parc → Pair a client and click Enable phone access.</string>
+    <string name="err_view_code">Phone access code refused</string>
+    <string name="err_view_code_hint">Copy the code again from Pair a client → Phone app. It changes when someone clicks New code.</string>
+    <string name="err_pairing_code">Pairing code refused</string>
+    <string name="err_pairing_code_hint">Copy the pairing code again from Pair a client (step 2) and enter it in Settings.</string>
+    <string name="err_timeout">The console did not answer in time</string>
+    <string name="err_timeout_hint">Check that the admin computer is on and that Veille-Parc is open.</string>
+    <string name="err_network">Cannot reach the console</string>
+    <string name="err_network_hint">Connect the phone to the same Wi-Fi as the admin computer, check the address, and allow TCP port 38741 in the admin computer\'s firewall.</string>
+    <string name="err_http">Unexpected answer from the console (HTTP %1$d)</string>
+    <string name="err_bad_data">Unreadable answer from the console</string>
+    <string name="err_old_console_hint">Check the address and port. If they are right, update Veille-Parc on the admin computer: phone access needs a recent version.</string>
+
+    <string name="phone_title">This phone</string>
+    <string name="phone_send">Send this phone\'s measurements</string>
+    <string name="phone_send_text">The phone then appears in the console with its battery, RAM, storage and Wi-Fi address, every 5 seconds. A quiet notification stays visible while it is on.</string>
+    <string name="phone_needs_pairing">Enter the pairing code in Settings first.</string>
+    <string name="phone_off">Off. Nothing is sent.</string>
+    <string name="phone_starting">Starting…</string>
+    <string name="phone_ok">Connected to %1$s</string>
+    <string name="phone_last_sent">Last report %1$s ago</string>
+    <string name="phone_preview">What is sent</string>
+    <string name="phone_no_wifi">No network address</string>
+    <string name="phone_cpu_note">Android does not let apps read the CPU usage, so it is not sent.</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Connection to the admin console</string>
+    <string name="settings_console">Admin console</string>
+    <string name="settings_console_help">The phone must be on the same local network (Wi-Fi) as the admin computer.</string>
+    <string name="settings_address">Address</string>
+    <string name="settings_address_error">Enter an address such as 192.168.1.20 or 192.168.1.20:38741.</string>
+    <string name="settings_viewer_code">Phone access code</string>
+    <string name="settings_viewer_code_help">To see the fleet. Pair a client → Phone app.</string>
+    <string name="settings_pairing_code">Pairing code (optional)</string>
+    <string name="settings_pairing_code_help">To send this phone\'s measurements. Pair a client → step 2.</string>
+    <string name="settings_show_codes">Show codes</string>
+    <string name="settings_hide_codes">Hide codes</string>
+    <string name="settings_save">Save</string>
+    <string name="settings_saved">Saved.</string>
+    <string name="settings_test">Test connection</string>
+    <string name="settings_testing">Testing…</string>
+    <string name="settings_test_ok">Connection works</string>
+    <string name="settings_test_ok_devices">%1$d device(s) in the fleet.</string>
+    <string name="settings_where_title">Where to find the codes</string>
+    <string name="settings_where_text">On the admin computer, open Veille-Parc and sign in. In Pair a client, click Enable phone access: the address and the phone access code appear in the Phone app card. The pairing code is shown above it.</string>
+    <string name="settings_security">The console uses plain HTTP: use this app only on a trusted local network, never over the Internet.</string>
+    <string name="settings_version">Veille-Parc for Android %1$s</string>
+
+    <string name="service_title">Veille-Parc</string>
+    <string name="service_starting">Sending this phone\'s measurements…</string>
+    <string name="service_ok">Measurements sent to %1$s</string>
+    <string name="service_error">Cannot reach %1$s, retrying</string>
+    <string name="service_channel">Sending measurements</string>
+    <string name="service_channel_description">Shown while this phone sends its measurements to the console.</string>
+
+    <string name="age_seconds">%1$d s</string>
+    <string name="age_minutes">%1$d min</string>
+    <string name="age_minutes_plain">%1$d min</string>
+    <string name="age_hours">%1$d h</string>
+    <string name="age_days">%1$d d</string>
+    <string name="duration_days">%1$d d %2$d h</string>
+    <string name="duration_hours">%1$d h %2$d min</string>
+</resources>

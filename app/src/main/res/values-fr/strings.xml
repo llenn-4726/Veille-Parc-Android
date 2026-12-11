@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_fleet">Parc</string>
+    <string name="tab_phone">Ce téléphone</string>
+    <string name="tab_settings">Réglages</string>
+    <string name="refresh">Actualiser</string>
+    <string name="open_settings">Ouvrir les réglages</string>
+
+    <string name="fleet_title">Parc</string>
+    <string name="fleet_updated">Mis à jour à %1$s</string>
+    <string name="fleet_alerts">Alertes</string>
+    <string name="fleet_devices">Appareils</string>
+    <string name="summary_devices">Appareils</string>
+    <string name="summary_online">En ligne</string>
+    <string name="summary_alerts">Alertes</string>
+    <string name="setup_title">Connecte-toi à ta console</string>
+    <string name="setup_text">Saisis l’adresse de l’ordinateur admin et le code d’accès téléphone. Les deux sont dans Veille-Parc, sous Associer un client → Application téléphone.</string>
+    <string name="setup_button">Configurer</string>
+
+    <string name="alert_admin_network">L’ordinateur admin n’a pas de connexion réseau</string>
+    <string name="alert_silent">Aucun rapport depuis %1$s</string>
+    <string name="alert_incident">%1$s : %2$s %3$s (seuil %4$s %3$s) depuis %5$s</string>
+    <string name="metric_cpu">Processeur</string>
+    <string name="metric_ram">RAM</string>
+    <string name="metric_disk">Disque</string>
+    <string name="metric_storage">Stockage</string>
+    <string name="metric_battery">Batterie</string>
+    <string name="metric_latency">Récepteur HTTP P95</string>
+    <string name="metric_errors">Erreurs HTTP</string>
+    <string name="charging">En charge</string>
+
+    <string name="tag_admin">ADMIN</string>
+    <string name="tag_phone">TÉLÉPHONE</string>
+    <string name="status_online">En ligne</string>
+    <string name="status_offline">Déconnecté</string>
+    <string name="device_admin_subtitle">%1$s · %2$d cœurs · ordinateur admin</string>
+    <string name="device_remote_subtitle">%1$s · rapport il y a %2$s</string>
+    <string name="details_storage">Stockage</string>
+    <string name="details_network">Réseau</string>
+    <string name="details_none">Aucun</string>
+    <string name="details_used">%1$s utilisés sur %2$s</string>
+    <string name="details_source_ip">Vu depuis %1$s</string>
+    <string name="details_uptime">Allumé depuis %1$s</string>
+
+    <string name="err_disabled">L’accès téléphone est désactivé</string>
+    <string name="err_disabled_hint">Sur l’ordinateur admin, ouvre Veille-Parc → Associer un client et clique sur Activer l’accès téléphone.</string>
+    <string name="err_view_code">Code d’accès téléphone refusé</string>
+    <string name="err_view_code_hint">Recopie le code depuis Associer un client → Application téléphone. Il change quand quelqu’un clique sur Nouveau code.</string>
+    <string name="err_pairing_code">Code d’association refusé</string>
+    <string name="err_pairing_code_hint">Recopie le code d’association depuis Associer un client (étape 2) et saisis-le dans Réglages.</string>
+    <string name="err_timeout">La console n’a pas répondu à temps</string>
+    <string name="err_timeout_hint">Vérifie que l’ordinateur admin est allumé et que Veille-Parc est ouvert.</string>
+    <string name="err_network">Impossible de joindre la console</string>
+    <string name="err_network_hint">Connecte le téléphone au même Wi-Fi que l’ordinateur admin, vérifie l’adresse et autorise le port TCP 38741 dans le pare-feu de l’ordinateur admin.</string>
+    <string name="err_http">Réponse inattendue de la console (HTTP %1$d)</string>
+    <string name="err_bad_data">Réponse illisible de la console</string>
+    <string name="err_old_console_hint">Vérifie l’adresse et le port. S’ils sont bons, mets à jour Veille-Parc sur l’ordinateur admin : l’accès téléphone demande une version récente.</string>
+
+    <string name="phone_title">Ce téléphone</string>
+    <string name="phone_send">Envoyer les mesures de ce téléphone</string>
+    <string name="phone_send_text">Le téléphone apparaît alors dans la console avec sa batterie, sa RAM, son stockage et son adresse Wi-Fi, toutes les 5 secondes. Une notification discrète reste affichée tant que c’est activé.</string>
+    <string name="phone_needs_pairing">Saisis d’abord le code d’association dans Réglages.</string>
+    <string name="phone_off">Désactivé. Rien n’est envoyé.</string>
+    <string name="phone_starting">Démarrage…</string>
+    <string name="phone_ok">Connecté à %1$s</string>
+    <string name="phone_last_sent">Dernier rapport il y a %1$s</string>
+    <string name="phone_preview">Ce qui est envoyé</string>
+    <string name="phone_no_wifi">Pas d’adresse réseau</string>
+    <string name="phone_cpu_note">Android ne permet pas aux applis de lire l’utilisation du processeur : elle n’est donc pas envoyée.</string>
+
+    <string name="settings_title">Réglages</string>
+    <string name="settings_subtitle">Connexion à la console admin</string>
+    <string name="settings_console">Console admin</string>
+    <string name="settings_console_help">Le téléphone doit être sur le même réseau local (Wi-Fi) que l’ordinateur admin.</string>
+    <string name="settings_address">Adresse</string>
+    <string name="settings_address_error">Saisis une adresse comme 192.168.1.20 ou 192.168.1.20:38741.</string>
+    <string name="settings_viewer_code">Code d’accès téléphone</string>
+    <string name="settings_viewer_code_help">Pour voir le parc. Associer un client → Application téléphone.</string>
+    <string name="settings_pairing_code">Code d’association (facultatif)</string>
+    <string name="settings_pairing_code_help">Pour envoyer les mesures de ce téléphone. Associer un client → étape 2.</string>
+    <string name="settings_show_codes">Afficher les codes</string>
+    <string name="settings_hide_codes">Masquer les codes</string>
+    <string name="settings_save">Enregistrer</string>
+    <string name="settings_saved">Enregistré.</string>
+    <string name="settings_test">Tester la connexion</string>
+    <string name="settings_testing">Test en cours…</string>
+    <string name="settings_test_ok">La connexion fonctionne</string>
+    <string name="settings_test_ok_devices">%1$d appareil(s) dans le parc.</string>
+    <string name="settings_where_title">Où trouver les codes</string>
+    <string name="settings_where_text">Sur l’ordinateur admin, ouvre Veille-Parc et connecte-toi. Dans Associer un client, clique sur Activer l’accès téléphone : l’adresse et le code d’accès téléphone apparaissent dans la carte Application téléphone. Le code d’association est affiché juste au-dessus.</string>
+    <string name="settings_security">La console utilise HTTP simple : utilise cette appli uniquement sur un réseau local de confiance, jamais via Internet.</string>
+    <string name="settings_version">Veille-Parc pour Android %1$s</string>
+
+    <string name="service_title">Veille-Parc</string>
+    <string name="service_starting">Envoi des mesures de ce téléphone…</string>
+    <string name="service_ok">Mesures envoyées à %1$s</string>
+    <string name="service_error">%1$s injoignable, nouvel essai</string>
+    <string name="service_channel">Envoi des mesures</string>
+    <string name="service_channel_description">Affichée pendant que ce téléphone envoie ses mesures à la console.</string>
+
+    <string name="age_seconds">%1$d s</string>
+    <string name="age_minutes">%1$d min</string>
+    <string name="age_minutes_plain">%1$d min</string>
+    <string name="age_hours">%1$d h</string>
+    <string name="age_days">%1$d j</string>
+    <string name="duration_days">%1$d j %2$d h</string>
+    <string name="duration_hours">%1$d h %2$d min</string>
+</resources>
