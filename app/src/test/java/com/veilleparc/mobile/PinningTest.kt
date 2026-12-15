@@ -54,6 +54,9 @@ class PinningTest {
                             val head = StringBuilder()
                             val input = it.getInputStream()
                             while (!head.endsWith("\r\n\r\n")) { val byte = input.read(); if (byte < 0) break; head.append(byte.toChar()) }
+                            // Read the body too: closing with unread data would reset the connection.
+                            val length = Regex("Content-Length: (\\d+)", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)?.toInt() ?: 0
+                            repeat(length) { input.read() }
                             synchronized(requests) { requests += head.toString() }
                             val body = """{"generatedAt":1,"appVersion":"0.3.0","offlineAfterSecs":15,"admin":{"hostName":"admin-pc","network":{"connected":true,"interfaces":[]},"disks":[]},"clients":[],"incidents":[]}"""
                             it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
@@ -115,5 +118,16 @@ class PinningTest {
         try { trust.checkServerTrusted(arrayOf(certificate), "ECDHE_ECDSA"); fail() } catch (_: CertificateException) {}
         assertEquals(Pinning.fingerprint(certificate.encoded), trust.presented)
         PinnedTrustManager(Pinning.fingerprint(certificate.encoded)).checkServerTrusted(arrayOf(certificate), "ECDHE_ECDSA")
+    }
+
+    @Test
+    fun reportsGoOverHttpsToThePinnedConsole() {
+        val pinned = settings(Pinning.fingerprint(certificate.encoded)).copy(pairingCode = "pairing-code")
+        val before = synchronized(requests) { requests.size }
+        val report = Api.reportJson("phone-1", Api.parseMetrics(org.json.JSONObject("""{"hostName":"phone"}""")), "1.2.0")
+        assertTrue(Api.sendReport(pinned, report))
+        val request = synchronized(requests) { requests.drop(before).single() }
+        assertTrue(request.startsWith("POST /api/report "))
+        assertTrue(request.contains("Authorization: Bearer pairing-code"))
     }
 }

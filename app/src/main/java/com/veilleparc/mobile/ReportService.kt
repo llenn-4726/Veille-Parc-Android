@@ -31,7 +31,8 @@ import kotlinx.coroutines.launch
 class ReportService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
-    private var lastOk: Boolean? = null
+    private enum class State { Encrypted, Plain, Failed }
+    private var lastState: State? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -52,10 +53,14 @@ class ReportService : Service() {
                 Api.sendReport(settings, Api.reportJson(PhoneMetrics.deviceId(this, store), PhoneMetrics.collect(this), BuildConfig.VERSION_NAME))
             }
             store.recordSend(result)
-            val ok = result.isSuccess
-            if (ok != lastOk) {
-                lastOk = ok
-                val text = if (ok) getString(R.string.service_ok, settings.reportAddress) else getString(R.string.service_error, settings.reportAddress)
+            val state = result.fold({ encrypted -> if (encrypted) State.Encrypted else State.Plain }, { State.Failed })
+            if (state != lastState) {
+                lastState = state
+                val text = when (state) {
+                    State.Encrypted -> getString(R.string.service_ok_encrypted, settings.reportAddress)
+                    State.Plain -> getString(R.string.service_ok, settings.reportAddress)
+                    State.Failed -> getString(R.string.service_error, settings.reportAddress)
+                }
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
             }
             delay(INTERVAL_MS)

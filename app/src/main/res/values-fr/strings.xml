@@ -14,7 +14,7 @@
     <string name="summary_online">En ligne</string>
     <string name="summary_alerts">Alertes</string>
     <string name="setup_title">Connecte-toi à ta console</string>
-    <string name="setup_text">Saisis l’adresse de l’ordinateur admin et le code d’accès téléphone. Les deux sont dans Veille-Parc, sous Associer un client → Application téléphone.</string>
+    <string name="setup_text">Scanne le QR code d’association affiché dans Veille-Parc (Associer un client → Ajouter un téléphone), ou saisis l’adresse et le code du téléphone à la main.</string>
     <string name="setup_button">Configurer</string>
 
     <string name="alert_admin_network">L’ordinateur admin n’a pas de connexion réseau</string>
@@ -46,7 +46,7 @@
     <string name="err_disabled">L’accès téléphone est désactivé</string>
     <string name="err_disabled_hint">Sur l’ordinateur admin, ouvre Veille-Parc → Associer un client et clique sur Activer l’accès téléphone.</string>
     <string name="err_view_code">Code d’accès téléphone refusé</string>
-    <string name="err_view_code_hint">Recopie le code depuis Associer un client → Application téléphone. Il change quand quelqu’un clique sur Nouveau code.</string>
+    <string name="err_view_code_hint">Le code de ce téléphone a peut-être été révoqué. Demande un nouveau code : Associer un client → Ajouter un téléphone, puis scanne son QR code.</string>
     <string name="err_pairing_code">Code d’association refusé</string>
     <string name="err_pairing_code_hint">Recopie le code d’association depuis Associer un client (étape 2) et saisis-le dans Réglages.</string>
     <string name="err_timeout">La console n’a pas répondu à temps</string>
@@ -87,8 +87,8 @@
     <string name="settings_console_help">Saisis l’adresse HTTPS affichée dans la console (Veille-Parc 0.3.0 et suivantes), ou son adresse locale. Sauf si la console autorise les téléphones hors du réseau local, le téléphone doit être sur le même Wi-Fi ou un VPN.</string>
     <string name="settings_address">Adresse</string>
     <string name="settings_address_error">Saisis une adresse comme https://192.168.1.20:38742 ou 192.168.1.20.</string>
-    <string name="settings_viewer_code">Code d’accès téléphone</string>
-    <string name="settings_viewer_code_help">Pour voir le parc. Associer un client → Application téléphone.</string>
+    <string name="settings_viewer_code">Code du téléphone</string>
+    <string name="settings_viewer_code_help">Pour voir le parc. Associer un client → Ajouter un téléphone.</string>
     <string name="settings_pairing_code">Code d’association (facultatif)</string>
     <string name="settings_pairing_code_help">Pour envoyer les mesures de ce téléphone. Associer un client → étape 2.</string>
     <string name="settings_show_codes">Afficher les codes</string>
@@ -100,8 +100,8 @@
     <string name="settings_test_ok">La connexion fonctionne</string>
     <string name="settings_test_ok_devices">%1$d appareil(s) dans le parc.</string>
     <string name="settings_where_title">Où trouver les codes</string>
-    <string name="settings_where_text">Sur l’ordinateur admin, ouvre Veille-Parc et connecte-toi. Dans Associer un client, clique sur Activer l’accès téléphone : l’adresse et le code d’accès téléphone apparaissent dans la carte Application téléphone. Le code d’association est affiché juste au-dessus.</string>
-    <string name="settings_security">Avec une adresse HTTPS, la vue du parc est chiffrée et le certificat de la console est vérifié. Les mesures de ce téléphone passent toujours en HTTP simple (port 38741) : ne les envoie que sur le réseau local.</string>
+    <string name="settings_where_text">Sur l’ordinateur admin, ouvre Veille-Parc et connecte-toi. Dans Associer un client, clique sur Activer l’accès téléphone, puis sur Ajouter un téléphone : la console affiche un QR code avec l’adresse, le code propre à ce téléphone et la vérification du certificat. Le code d’association, pour envoyer les mesures de ce téléphone, est affiché au-dessus.</string>
+    <string name="settings_security">Avec une adresse HTTPS, la vue du parc et les mesures de ce téléphone sont chiffrées et le certificat de la console est vérifié (console 0.4.0 et suivantes ; les consoles plus anciennes reçoivent encore les mesures en HTTP simple sur le port 38741).</string>
     <string name="settings_certificate">Certificat de confiance</string>
     <string name="settings_certificate_text">Ce téléphone n’accepte que ce certificat de la part de %1$s :</string>
     <string name="settings_certificate_forget">Oublier ce certificat</string>
@@ -122,4 +122,28 @@
     <string name="age_days">%1$d j</string>
     <string name="duration_days">%1$d j %2$d h</string>
     <string name="duration_hours">%1$d h %2$d min</string>
+
+    <string name="pair_title">Associer avec un QR code</string>
+    <string name="pair_text">Dans Veille-Parc, ouvre Associer un client → Ajouter un téléphone. Scanne le QR code affiché, ou copie son lien d’association sur ce téléphone et colle-le ici.</string>
+    <string name="pair_scan">Scanner un QR code d’association</string>
+    <string name="pair_paste">Coller un lien</string>
+    <string name="scan_prompt">Vise le QR code affiché par Veille-Parc</string>
+    <string name="link_title">Se connecter à cette console ?</string>
+    <string name="link_text">Adresse : %1$s</string>
+    <string name="link_name">Ce téléphone : %1$s</string>
+    <string name="link_secure">La connexion est chiffrée. Ce téléphone n’acceptera que le certificat de la console ayant cette empreinte :</string>
+    <string name="link_plain">Le HTTPS est désactivé dans cette console : la vue du parc ne sera pas chiffrée. Utilise-la uniquement sur le réseau local.</string>
+    <string name="link_replaces">Cela remplace la console actuelle (%1$s).</string>
+    <string name="link_connect">Se connecter</string>
+    <string name="link_cancel">Annuler</string>
+    <string name="link_invalid">Ce n’est pas un lien d’association</string>
+    <string name="link_invalid_text">Un lien d’association commence par veilleparc://pair. Copie-le depuis Associer un client → Ajouter un téléphone dans Veille-Parc 0.4.0 ou plus récent.</string>
+    <string name="link_ok">OK</string>
+    <string name="err_expired">Le code de ce téléphone a expiré</string>
+    <string name="err_expired_hint">Demande un nouveau code : Associer un client → Ajouter un téléphone, puis scanne son QR code.</string>
+    <string name="err_encrypted_only">La console n’accepte que les mesures chiffrées</string>
+    <string name="err_encrypted_only_hint">Dans Réglages, saisis l’adresse HTTPS (https://…:38742) et fais confiance au certificat de la console, ou scanne un QR code d’association.</string>
+    <string name="phone_encrypted">chiffré (HTTPS)</string>
+    <string name="phone_not_encrypted">non chiffré (HTTP)</string>
+    <string name="service_ok_encrypted">Mesures envoyées à %1$s, chiffrées</string>
 </resources>

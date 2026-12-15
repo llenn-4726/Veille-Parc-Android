@@ -26,6 +26,10 @@ sealed class ApiError : Exception() {
     data class CertificateChanged(val fingerprint: String) : ApiError()
     /** 401: the code was refused. */
     data object Unauthorized : ApiError()
+    /** 401 `{"error":"expired"}`: this phone's code has passed its expiry date (console 0.4.0+). */
+    data object Expired : ApiError()
+    /** 403 on a report over plain HTTP: the console only accepts encrypted reports. */
+    data object EncryptedReportsOnly : ApiError()
     data object Timeout : ApiError()
     data class Network(val detail: String) : ApiError()
     data class Http(val code: Int) : ApiError()
@@ -38,6 +42,8 @@ sealed class ApiError : Exception() {
         is NewCertificate -> "new-cert:$fingerprint"
         is CertificateChanged -> "changed-cert:$fingerprint"
         Unauthorized -> "unauthorized"
+        Expired -> "expired"
+        EncryptedReportsOnly -> "encrypted-only"
         Timeout -> "timeout"
         BadData -> "baddata"
         is Http -> "http:$code"
@@ -52,6 +58,8 @@ sealed class ApiError : Exception() {
             text.startsWith("new-cert:") -> NewCertificate(text.removePrefix("new-cert:"))
             text.startsWith("changed-cert:") -> CertificateChanged(text.removePrefix("changed-cert:"))
             text == "unauthorized" -> Unauthorized
+            text == "expired" -> Expired
+            text == "encrypted-only" -> EncryptedReportsOnly
             text == "timeout" -> Timeout
             text == "baddata" -> BadData
             text.startsWith("http:") -> Http(text.removePrefix("http:").toIntOrNull() ?: 0)
@@ -131,9 +139,27 @@ object Api {
         return try { parseOverview(body) } catch (error: Exception) { throw ApiError.BadData }
     }
 
-    /** `POST /api/report` with the pairing code, the same request as the computer clients. */
-    fun sendReport(settings: ServerSettings, report: JSONObject) {
-        request(settings.reportUrl + "/api/report", "POST", settings.pairingCode, report.toString(), null, "")
+    /**
+     * `POST /api/report` with the pairing code, the same request as the computer clients. Goes
+     * over HTTPS to the pinned console; only a 404 from that console (before 0.4.0, no report
+     * endpoint there) makes it fall back to plain HTTP. Returns true when the report was encrypted.
+     */
+    fun sendReport(settings: ServerSettings, report: JSONObject): Boolean {
+        if (settings.reportsEncrypted) {
+            try {
+                request(settings.baseUrl + "/api/report", "POST", settings.pairingCode, report.toString(), Pinning.connection(settings.pin), settings.pin)
+                return true
+            } catch (error: ApiError.Http) {
+                if (error.code != 404) throw error
+            }
+        }
+        try {
+            request(settings.plainReportUrl + "/api/report", "POST", settings.pairingCode, report.toString(), null, "")
+        } catch (error: ApiError.Disabled) {
+            // A report gets 403 only when the console refuses plain HTTP reports.
+            throw ApiError.EncryptedReportsOnly
+        }
+        return false
     }
 
     private fun request(url: String, method: String, code: String, body: String?, pinning: Pinning.Connection?, pin: String): String {
@@ -163,7 +189,7 @@ object Api {
             val status = connection.responseCode
             when (status) {
                 200 -> return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                401 -> throw ApiError.Unauthorized
+                401 -> throw unauthorized(connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() })
                 403 -> throw forbidden(connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() })
                 else -> throw ApiError.Http(status)
             }
@@ -192,6 +218,10 @@ object Api {
             connection.disconnect()
         }
     }
+
+    /** A 401 body says `expired` when this phone's code has passed its date (console 0.4.0+). */
+    fun unauthorized(body: String?): ApiError =
+        if (runCatching { JSONObject(body ?: "").optString("error") }.getOrDefault("") == "expired") ApiError.Expired else ApiError.Unauthorized
 
     /** A 403 body names the reason: `disabled`, `lan-only` or `https-required` (console 0.3.0+). */
     fun forbidden(body: String?): ApiError =
