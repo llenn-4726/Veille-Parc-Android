@@ -1,11 +1,13 @@
 package com.veilleparc.mobile
 
 import android.content.Context
+import java.net.URI
+import java.net.URLDecoder
 import java.util.UUID
 
 /** Plain HTTP port of the console: reports, and the fleet view on the local network. */
 const val DEFAULT_PORT = 38741
-/** HTTPS port of the console (0.3.0 and later): the fleet view, encrypted. */
+/** HTTPS port of the console: the fleet view (0.3.0 and later) and reports (0.4.0 and later), encrypted. */
 const val DEFAULT_TLS_PORT = 38742
 
 /** Connection to the admin console, as typed in the Settings tab. */
@@ -26,8 +28,12 @@ data class ServerSettings(
     val canSend get() = hasServer && pairingCode.isNotBlank()
     /** Where the fleet view is read. */
     val baseUrl get() = if (secure) "https://$host:$port" else "http://$host:$port"
-    /** Reports always go to the plain HTTP port: the console does not accept them over HTTPS yet. */
-    val reportUrl get() = if (secure) "http://$host:$DEFAULT_PORT" else "http://$host:$port"
+    /**
+     * Reports go over HTTPS once the console's certificate is accepted (console 0.4.0 and later
+     * accept them there). [plainReportUrl] is for older consoles and plain HTTP addresses.
+     */
+    val reportsEncrypted get() = secure && pin.isNotBlank()
+    val plainReportUrl get() = if (secure) "http://$host:$DEFAULT_PORT" else "http://$host:$port"
     /** Where reports go, as shown in the notification and the "This phone" tab. */
     val reportAddress get() = if (secure) host else displayAddress
     val displayAddress get() = when {
@@ -41,6 +47,50 @@ data class ServerSettings(
 }
 
 data class ParsedAddress(val host: String, val port: Int, val secure: Boolean)
+
+/**
+ * A pairing link made by the console (Pair a client → Add a phone), opened from its QR code or
+ * pasted: `veilleparc://pair?v=1&host=…&port=38741&tls=38742&fp=<64 hex>&code=<code>&name=<name>`.
+ * `tls` and `fp` are missing when the console's HTTPS endpoint is off.
+ */
+data class PairingLink(val host: String, val port: Int, val tlsPort: Int?, val fingerprint: String, val code: String, val name: String) {
+    val secure get() = tlsPort != null && fingerprint.isNotEmpty()
+    val displayAddress get() = if (secure) "https://$host:$tlsPort" else if (port == DEFAULT_PORT) host else "$host:$port"
+
+    /**
+     * Settings for this console: HTTPS with the certificate already pinned (the fingerprint came
+     * with the code, from the console's own screen). The pairing code is kept for the same host.
+     */
+    fun applyTo(previous: ServerSettings) = ServerSettings(
+        host = host,
+        port = if (secure) tlsPort!! else port,
+        viewerCode = code,
+        pairingCode = if (previous.host.equals(host, ignoreCase = true)) previous.pairingCode else "",
+        secure = secure,
+        pin = fingerprint,
+    )
+}
+
+/** Reads a pairing link; null when it is not one, or when a value is missing or invalid. */
+fun parsePairingLink(text: String): PairingLink? {
+    val uri = runCatching { URI(text.trim()) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("veilleparc", ignoreCase = true) || !uri.host.equals("pair", ignoreCase = true)) return null
+    val values = (uri.rawQuery ?: return null).split('&').mapNotNull { pair ->
+        val (key, value) = pair.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+        runCatching { key to URLDecoder.decode(value, "UTF-8") }.getOrNull()
+    }.toMap()
+    if (values["v"] != "1") return null
+    val host = values["host"]?.let { parseAddress(it) }?.takeIf { it.port == DEFAULT_PORT && !it.secure }?.host ?: return null
+    val port = values["port"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+    val tlsPort = values["tls"]?.let { value -> value.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null }
+    val hex = values["fp"].orEmpty()
+    if (hex.isNotEmpty() && !(hex.length == 64 && hex.all { it.isDigit() || it.uppercaseChar() in 'A'..'F' })) return null
+    if ((tlsPort == null) != hex.isEmpty()) return null
+    val code = values["code"]?.takeIf { it.length in 16..128 && it.all { c -> c.isLetterOrDigit() } } ?: return null
+    val name = values["name"].orEmpty().filter { !it.isISOControl() }.take(40)
+    val fingerprint = hex.uppercase().chunked(2).joinToString(":")
+    return PairingLink(host, port, tlsPort, fingerprint, code, name)
+}
 
 /**
  * Reads the addresses the console shows: "192.168.1.20", "192.168.1.20:38741" or
@@ -70,7 +120,8 @@ fun parseAddress(input: String): ParsedAddress? {
 /** Result of the last report sent by [ReportService], shown in the "This phone" tab. */
 sealed interface SendStatus {
     data object Never : SendStatus
-    data class Ok(val at: Long) : SendStatus
+    /** [encrypted]: sent over HTTPS to the pinned console. */
+    data class Ok(val at: Long, val encrypted: Boolean) : SendStatus
     data class Failed(val at: Long, val error: ApiError) : SendStatus
 }
 
@@ -109,10 +160,11 @@ class SettingsStore(context: Context) {
         return suffix
     }
 
-    fun recordSend(result: Result<Unit>) {
+    /** [result] holds whether the report went over HTTPS. */
+    fun recordSend(result: Result<Boolean>) {
         val now = System.currentTimeMillis() / 1000
         val value = result.fold(
-            onSuccess = { "ok|$now" },
+            onSuccess = { encrypted -> "ok|$now|${if (encrypted) "https" else "http"}" },
             onFailure = { "error|$now|${(it as? ApiError ?: ApiError.Network(it.message ?: "")).encode()}" },
         )
         prefs.edit().putString("lastSend", value).apply()
@@ -122,7 +174,7 @@ class SettingsStore(context: Context) {
         val parts = prefs.getString("lastSend", null)?.split('|', limit = 3) ?: return SendStatus.Never
         val at = parts.getOrNull(1)?.toLongOrNull() ?: return SendStatus.Never
         return when (parts[0]) {
-            "ok" -> SendStatus.Ok(at)
+            "ok" -> SendStatus.Ok(at, parts.getOrNull(2) == "https")
             "error" -> SendStatus.Failed(at, ApiError.decode(parts.getOrElse(2) { "" }))
             else -> SendStatus.Never
         }

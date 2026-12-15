@@ -1,6 +1,7 @@
 package com.veilleparc.mobile
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -61,6 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,6 +78,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -84,21 +89,45 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    /** A veilleparc://pair link this activity was opened with, waiting for the user to confirm it. */
+    private val incomingLink = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { VeilleParcTheme { App() } }
+        // After a rotation the link was already shown: do not ask again.
+        if (savedInstanceState == null) incomingLink.value = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString
+        setContent { VeilleParcTheme { App(incomingLink.value, onLinkTaken = { incomingLink.value = null }) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW) incomingLink.value = intent.dataString
     }
 }
 
 private enum class Tab { Fleet, Phone, Settings }
 
 @Composable
-private fun App() {
+private fun App(incomingLink: String?, onLinkTaken: () -> Unit) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     var settings by remember { mutableStateOf(store.load()) }
     var tab by rememberSaveable { mutableStateOf(if (store.load().hasServer) Tab.Fleet else Tab.Settings) }
+    // Pairing link from the QR code, the clipboard or another app, shown for confirmation.
+    var link by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(incomingLink) { if (incomingLink != null) { link = incomingLink; onLinkTaken() } }
+
+    link?.let { text ->
+        LinkDialog(text, settings, onDismiss = { link = null }, onConnect = { parsed ->
+            val updated = parsed.applyTo(settings)
+            store.save(updated)
+            settings = updated
+            link = null
+            tab = Tab.Fleet
+            if (store.sendEnabled && updated.canSend) ReportService.start(context)
+        })
+    }
 
     Scaffold(
         containerColor = Palette.background,
@@ -122,7 +151,7 @@ private fun App() {
                     settings = updated
                 })
                 Tab.Phone -> PhoneScreen(store, settings, openSettings = { tab = Tab.Settings })
-                Tab.Settings -> SettingsScreen(settings, onSave = { updated ->
+                Tab.Settings -> SettingsScreen(settings, onLink = { link = it }, onSave = { updated ->
                     store.save(updated)
                     settings = updated
                     if (store.sendEnabled && updated.canSend) ReportService.start(context)
@@ -130,6 +159,47 @@ private fun App() {
             }
         }
     }
+}
+
+// ---------- Pairing link ----------
+
+/**
+ * Asks before using a pairing link: it replaces the console address and the code, and any app
+ * or web page can open a veilleparc:// link.
+ */
+@Composable
+private fun LinkDialog(text: String, settings: ServerSettings, onDismiss: () -> Unit, onConnect: (PairingLink) -> Unit) {
+    val parsed = remember(text) { parsePairingLink(text) }
+    if (parsed == null) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.link_invalid)) },
+            text = { Text(stringResource(R.string.link_invalid_text)) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.link_ok)) } },
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.link_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.link_text, parsed.displayAddress), fontSize = 14.sp, color = Palette.text)
+                if (parsed.name.isNotBlank()) Text(stringResource(R.string.link_name, parsed.name), fontSize = 13.sp, color = Palette.textSoft)
+                if (parsed.secure) {
+                    Text(stringResource(R.string.link_secure), fontSize = 13.sp, color = Palette.textSoft)
+                    Fingerprint(parsed.fingerprint)
+                } else {
+                    Text(stringResource(R.string.link_plain), fontSize = 13.sp, color = Palette.warn)
+                }
+                if (settings.hasServer && !settings.host.equals(parsed.host, ignoreCase = true)) {
+                    Text(stringResource(R.string.link_replaces, settings.displayAddress), fontSize = 13.sp, color = Palette.warn)
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onConnect(parsed) }) { Text(stringResource(R.string.link_connect)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.link_cancel)) } },
+    )
 }
 
 // ---------- Header ----------
@@ -242,7 +312,7 @@ private fun ErrorCard(error: ApiError, forView: Boolean, openSettings: (() -> Un
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ResultBox(ok = false, title = title, hint = hint)
         if (error is ApiError.CertificateChanged) Fingerprint(error.fingerprint)
-        if (openSettings != null && (error is ApiError.Unauthorized || error is ApiError.Network || error is ApiError.CertificateChanged || error is ApiError.HttpsRequired)) {
+        if (openSettings != null && (error is ApiError.Unauthorized || error is ApiError.Expired || error is ApiError.Network || error is ApiError.CertificateChanged || error is ApiError.HttpsRequired || error is ApiError.EncryptedReportsOnly)) {
             TextButton(onClick = openSettings) { Text(stringResource(R.string.open_settings)) }
         }
     }
@@ -257,6 +327,8 @@ fun errorText(error: ApiError, forView: Boolean): Pair<String, String> = when (e
     is ApiError.CertificateChanged -> stringResource(R.string.err_cert_changed) to stringResource(R.string.err_cert_changed_hint)
     ApiError.Unauthorized -> if (forView) stringResource(R.string.err_view_code) to stringResource(R.string.err_view_code_hint)
         else stringResource(R.string.err_pairing_code) to stringResource(R.string.err_pairing_code_hint)
+    ApiError.Expired -> stringResource(R.string.err_expired) to stringResource(R.string.err_expired_hint)
+    ApiError.EncryptedReportsOnly -> stringResource(R.string.err_encrypted_only) to stringResource(R.string.err_encrypted_only_hint)
     ApiError.Timeout -> stringResource(R.string.err_timeout) to stringResource(R.string.err_timeout_hint)
     is ApiError.Network -> stringResource(R.string.err_network) to stringResource(R.string.err_network_hint)
     is ApiError.Http -> stringResource(R.string.err_http, error.code) to stringResource(R.string.err_old_console_hint)
@@ -428,7 +500,11 @@ private fun PhoneScreen(store: SettingsStore, settings: ServerSettings, openSett
                     !enabled -> Text(stringResource(R.string.phone_off), fontSize = 13.sp, color = Palette.muted)
                     else -> when (val current = status) {
                         SendStatus.Never -> Text(stringResource(R.string.phone_starting), fontSize = 13.sp, color = Palette.muted)
-                        is SendStatus.Ok -> ResultBox(true, stringResource(R.string.phone_ok, settings.reportAddress), stringResource(R.string.phone_last_sent, age(System.currentTimeMillis() / 1000 - current.at)))
+                        is SendStatus.Ok -> ResultBox(
+                            true, stringResource(R.string.phone_ok, settings.reportAddress),
+                            stringResource(R.string.phone_last_sent, age(System.currentTimeMillis() / 1000 - current.at)) + " · " +
+                                stringResource(if (current.encrypted) R.string.phone_encrypted else R.string.phone_not_encrypted),
+                        )
                         is SendStatus.Failed -> { val (title, hint) = errorText(current.error, forView = false); ResultBox(false, title, hint = hint) }
                     }
                 }
@@ -463,7 +539,7 @@ private sealed interface TestState {
 }
 
 @Composable
-private fun SettingsScreen(settings: ServerSettings, onSave: (ServerSettings) -> Unit) {
+private fun SettingsScreen(settings: ServerSettings, onLink: (String) -> Unit, onSave: (ServerSettings) -> Unit) {
     var address by rememberSaveable { mutableStateOf(settings.displayAddress) }
     var viewerCode by rememberSaveable { mutableStateOf(settings.viewerCode) }
     var pairingCode by rememberSaveable { mutableStateOf(settings.pairingCode) }
@@ -472,6 +548,9 @@ private fun SettingsScreen(settings: ServerSettings, onSave: (ServerSettings) ->
     var saved by remember { mutableStateOf(false) }
     var test by remember { mutableStateOf<TestState>(TestState.Idle) }
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val scanPrompt = stringResource(R.string.scan_prompt)
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(onLink) }
 
     fun current(): ServerSettings? {
         val parsed = parseAddress(address)
@@ -495,6 +574,16 @@ private fun SettingsScreen(settings: ServerSettings, onSave: (ServerSettings) ->
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Header(stringResource(R.string.settings_title), stringResource(R.string.settings_subtitle))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Panel {
+                SectionTitle(stringResource(R.string.pair_title))
+                Text(stringResource(R.string.pair_text), fontSize = 13.sp, color = Palette.textSoft)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(scanPrompt).setBeepEnabled(false).setOrientationLocked(false))
+                    }) { Text(stringResource(R.string.pair_scan)) }
+                    OutlinedButton(onClick = { onLink(clipboard.getText()?.text.orEmpty()) }) { Text(stringResource(R.string.pair_paste)) }
+                }
+            }
             Panel {
                 SectionTitle(stringResource(R.string.settings_console))
                 Text(stringResource(R.string.settings_console_help), fontSize = 13.sp, color = Palette.textSoft)

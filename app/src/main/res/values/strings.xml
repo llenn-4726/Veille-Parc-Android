@@ -16,7 +16,7 @@
     <string name="summary_online">Online</string>
     <string name="summary_alerts">Alerts</string>
     <string name="setup_title">Connect to your console</string>
-    <string name="setup_text">Enter the address of the admin computer and the phone access code. You find both in Veille-Parc, under Pair a client → Phone app.</string>
+    <string name="setup_text">Scan the pairing QR code shown in Veille-Parc (Pair a client → Add a phone), or enter the address and the phone code by hand.</string>
     <string name="setup_button">Set up</string>
 
     <string name="alert_admin_network">The admin computer has no network connection</string>
@@ -48,7 +48,7 @@
     <string name="err_disabled">Phone access is turned off</string>
     <string name="err_disabled_hint">On the admin computer, open Veille-Parc → Pair a client and click Enable phone access.</string>
     <string name="err_view_code">Phone access code refused</string>
-    <string name="err_view_code_hint">Copy the code again from Pair a client → Phone app. It changes when someone clicks New code.</string>
+    <string name="err_view_code_hint">This phone\'s code may have been revoked. Ask for a new one: Pair a client → Add a phone, then scan its QR code.</string>
     <string name="err_pairing_code">Pairing code refused</string>
     <string name="err_pairing_code_hint">Copy the pairing code again from Pair a client (step 2) and enter it in Settings.</string>
     <string name="err_timeout">The console did not answer in time</string>
@@ -89,8 +89,8 @@
     <string name="settings_console_help">Enter the HTTPS address shown in the console (Veille-Parc 0.3.0 and later), or its local address. Unless the console allows phones outside the local network, the phone must be on the same Wi-Fi or a VPN.</string>
     <string name="settings_address">Address</string>
     <string name="settings_address_error">Enter an address such as https://192.168.1.20:38742 or 192.168.1.20.</string>
-    <string name="settings_viewer_code">Phone access code</string>
-    <string name="settings_viewer_code_help">To see the fleet. Pair a client → Phone app.</string>
+    <string name="settings_viewer_code">Phone code</string>
+    <string name="settings_viewer_code_help">To see the fleet. Pair a client → Add a phone.</string>
     <string name="settings_pairing_code">Pairing code (optional)</string>
     <string name="settings_pairing_code_help">To send this phone\'s measurements. Pair a client → step 2.</string>
     <string name="settings_show_codes">Show codes</string>
@@ -102,8 +102,8 @@
     <string name="settings_test_ok">Connection works</string>
     <string name="settings_test_ok_devices">%1$d device(s) in the fleet.</string>
     <string name="settings_where_title">Where to find the codes</string>
-    <string name="settings_where_text">On the admin computer, open Veille-Parc and sign in. In Pair a client, click Enable phone access: the address and the phone access code appear in the Phone app card. The pairing code is shown above it.</string>
-    <string name="settings_security">With an HTTPS address, the fleet view is encrypted and the console\'s certificate is checked. This phone\'s measurements still go over plain HTTP (port 38741): send them only on the local network.</string>
+    <string name="settings_where_text">On the admin computer, open Veille-Parc and sign in. In Pair a client, click Enable phone access, then Add a phone: the console shows a QR code with the address, this phone\'s own code and the certificate check. The pairing code, to send this phone\'s measurements, is shown above it.</string>
+    <string name="settings_security">With an HTTPS address, the fleet view and this phone\'s measurements are encrypted and the console\'s certificate is checked (console 0.4.0 and later; older consoles still receive the measurements over plain HTTP on port 38741).</string>
     <string name="settings_certificate">Trusted certificate</string>
     <string name="settings_certificate_text">This phone only accepts this certificate from %1$s:</string>
     <string name="settings_certificate_forget">Forget this certificate</string>
@@ -124,4 +124,28 @@
     <string name="age_days">%1$d d</string>
     <string name="duration_days">%1$d d %2$d h</string>
     <string name="duration_hours">%1$d h %2$d min</string>
+
+    <string name="pair_title">Pair with a QR code</string>
+    <string name="pair_text">In Veille-Parc, open Pair a client → Add a phone. Scan the QR code it shows, or copy its pairing link on this phone and paste it here.</string>
+    <string name="pair_scan">Scan a pairing QR code</string>
+    <string name="pair_paste">Paste a link</string>
+    <string name="scan_prompt">Point the camera at the QR code shown by Veille-Parc</string>
+    <string name="link_title">Connect to this console?</string>
+    <string name="link_text">Address: %1$s</string>
+    <string name="link_name">This phone: %1$s</string>
+    <string name="link_secure">The connection is encrypted. This phone will only accept the console certificate with this fingerprint:</string>
+    <string name="link_plain">HTTPS is off in this console: the fleet view will not be encrypted. Use it only on the local network.</string>
+    <string name="link_replaces">This replaces the current console (%1$s).</string>
+    <string name="link_connect">Connect</string>
+    <string name="link_cancel">Cancel</string>
+    <string name="link_invalid">Not a pairing link</string>
+    <string name="link_invalid_text">A pairing link starts with veilleparc://pair. Copy it from Pair a client → Add a phone in Veille-Parc 0.4.0 or later.</string>
+    <string name="link_ok">OK</string>
+    <string name="err_expired">This phone\'s code has expired</string>
+    <string name="err_expired_hint">Ask for a new code: Pair a client → Add a phone, then scan its QR code.</string>
+    <string name="err_encrypted_only">The console only accepts encrypted measurements</string>
+    <string name="err_encrypted_only_hint">In Settings, enter the HTTPS address (https://…:38742) and trust the console\'s certificate, or scan a pairing QR code.</string>
+    <string name="phone_encrypted">encrypted (HTTPS)</string>
+    <string name="phone_not_encrypted">not encrypted (HTTP)</string>
+    <string name="service_ok_encrypted">Measurements sent to %1$s, encrypted</string>
 </resources>

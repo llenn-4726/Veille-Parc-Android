@@ -2,6 +2,7 @@ package com.veilleparc.mobile
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -106,18 +107,71 @@ class ApiTest {
     }
 
     @Test
-    fun httpsSettingsSendReportsToThePlainPort() {
+    fun pinnedHttpsSettingsEncryptReports() {
         val secure = ServerSettings("192.168.1.20", 38742, "v", "p", secure = true, pin = "AB")
         assertEquals("https://192.168.1.20:38742", secure.baseUrl)
-        assertEquals("http://192.168.1.20:38741", secure.reportUrl)
+        assertTrue(secure.reportsEncrypted)
+        assertFalse("nothing is encrypted before the certificate is trusted", secure.copy(pin = "").reportsEncrypted)
+        assertEquals("http://192.168.1.20:38741", secure.plainReportUrl)
         assertEquals("https://192.168.1.20:38742", secure.displayAddress)
         assertEquals("192.168.1.20", secure.reportAddress)
         val plain = ServerSettings("192.168.1.20", 38741, "v", "p")
         assertEquals("http://192.168.1.20:38741", plain.baseUrl)
-        assertEquals(plain.baseUrl, plain.reportUrl)
+        assertEquals(plain.baseUrl, plain.plainReportUrl)
+        assertFalse(plain.reportsEncrypted)
         assertTrue(secure.sameEndpoint(secure.copy(viewerCode = "other", pin = "")))
         assertFalse(secure.sameEndpoint(secure.copy(host = "192.168.1.21")))
         assertFalse(secure.sameEndpoint(plain.copy(port = 38742)))
+    }
+
+    @Test
+    fun expiredCodesAreToldApart() {
+        assertEquals(ApiError.Expired, Api.unauthorized("""{"error":"expired"}"""))
+        assertEquals(ApiError.Unauthorized, Api.unauthorized("""{"error":"unauthorized"}"""))
+        assertEquals(ApiError.Unauthorized, Api.unauthorized("Unauthorized"))
+        assertEquals(ApiError.Unauthorized, Api.unauthorized(null))
+    }
+
+    private val fingerprintHex = "3A9FC2710B5ED418" + "00112233445566778899AABBCCDDEEFF" + "0123456789ABCDEF"
+
+    @Test
+    fun pairingLinksFromTheConsoleAreRead() {
+        val link = parsePairingLink("veilleparc://pair?v=1&host=192.168.1.20&port=38741&tls=38742&fp=${fingerprintHex.lowercase()}&code=0123456789abcdef0123456789abcdef01234567&name=Pixel%20de%20L%C3%A9a")
+        assertNotNull(link)
+        link!!
+        assertEquals("192.168.1.20", link.host)
+        assertEquals(38742, link.tlsPort)
+        assertEquals("Pixel de Léa", link.name)
+        assertEquals(fingerprintHex.chunked(2).joinToString(":"), link.fingerprint)
+        assertTrue(link.secure)
+        assertEquals("https://192.168.1.20:38742", link.displayAddress)
+        val previous = ServerSettings("192.168.1.20", 38741, "old", "pairing")
+        val applied = link.applyTo(previous)
+        assertEquals(ServerSettings("192.168.1.20", 38742, "0123456789abcdef0123456789abcdef01234567", "pairing", secure = true, pin = link.fingerprint), applied)
+        assertTrue("the certificate is pinned at once", applied.reportsEncrypted)
+        assertEquals("", link.applyTo(previous.copy(host = "10.0.0.5")).pairingCode)
+    }
+
+    @Test
+    fun pairingLinksWithoutHttpsStayPlain() {
+        val link = parsePairingLink("veilleparc://pair?v=1&host=admin-pc.local&port=38741&code=0123456789abcdef0123&name=")!!
+        assertFalse(link.secure)
+        assertEquals(ServerSettings("admin-pc.local", 38741, "0123456789abcdef0123", ""), link.applyTo(ServerSettings()))
+    }
+
+    @Test
+    fun badPairingLinksAreRefused() {
+        val good = "veilleparc://pair?v=1&host=192.168.1.20&port=38741&tls=38742&fp=$fingerprintHex&code=0123456789abcdef0123"
+        assertNotNull(parsePairingLink(good))
+        assertNull(parsePairingLink(good.replace("veilleparc://", "https://")))
+        assertNull(parsePairingLink(good.replace("v=1", "v=2")))
+        assertNull(parsePairingLink(good.replace("fp=3A", "fp=ZZ")))
+        assertNull(parsePairingLink(good.replace("&tls=38742", "")))
+        assertNull(parsePairingLink(good.replace("host=192.168.1.20", "host=https://evil.example:443")))
+        assertNull(parsePairingLink(good.replace("code=0123456789abcdef0123", "code=short")))
+        assertNull(parsePairingLink(good.replace("code=0123456789abcdef0123", "code=0123456789abcdef0123%0A")))
+        assertNull(parsePairingLink(""))
+        assertNull(parsePairingLink("not a link"))
     }
 
     @Test
@@ -131,7 +185,7 @@ class ApiTest {
     @Test
     fun errorsSurviveStorage() {
         listOf(ApiError.Disabled, ApiError.LanOnly, ApiError.HttpsRequired, ApiError.NewCertificate("AB:CD"), ApiError.CertificateChanged("EF:01"),
-            ApiError.Unauthorized, ApiError.Timeout, ApiError.BadData, ApiError.Http(404), ApiError.Network("refused"))
+            ApiError.Unauthorized, ApiError.Expired, ApiError.EncryptedReportsOnly, ApiError.Timeout, ApiError.BadData, ApiError.Http(404), ApiError.Network("refused"))
             .forEach { assertEquals(it, ApiError.decode(it.encode())) }
     }
 
